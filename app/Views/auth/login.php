@@ -5,7 +5,7 @@
                 <div class="mb-4">
                     <div class="gg-section-kicker">Tài khoản thành viên</div>
                     <h1 class="h3 mb-1">Đăng nhập Góp Gió Volunteer</h1>
-                    <p class="small text-muted mb-0">Truy cập bảng điều khiển cá nhân, mã QR điểm danh và chứng nhận giờ tình nguyện.</p>
+                    <p class="small text-muted mb-0">Truy cập bảng điều khiển cá nhân, mã QR điểm danh và lịch sử các chương trình tình nguyện bạn tham gia.</p>
                 </div>
 
                 <form action="/login" method="POST" novalidate>

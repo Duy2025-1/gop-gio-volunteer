@@ -3,13 +3,16 @@
     <div class="container">
         <div class="row align-items-center g-4 g-lg-5">
             <div class="col-lg-6">
-                <p class="gg-section-kicker mb-2">Góp Gió Volunteer — Nền tảng tình nguyện cộng đồng</p>
+                <p class="gg-section-kicker mb-2">Góp Gió Volunteer — Nền tảng quảng bá &amp; kết nối sự kiện tình nguyện</p>
                 <h1 class="gg-hero-title">
-                    Kết nối những tấm lòng, cùng tạo nên thay đổi.
+                    Kết nối những tấm lòng, lan tỏa sự kiện từ các đơn vị tình nguyện.
                 </h1>
                 <p class="gg-hero-lead">
-                    Tìm kiếm hoạt động tình nguyện phù hợp với bạn, đăng ký tham gia và cùng chung tay xây dựng cộng đồng tốt đẹp hơn.
+                    Khám phá các chương trình tình nguyện và hiến máu được các câu lạc bộ, tổ chức xã hội quảng bá trực tiếp trên hệ thống. Đăng ký nhanh chóng, điểm danh thuận tiện tại sự kiện.
                 </p>
+                <div class="p-3 mb-4 small border" style="background-color:#F7F9F7;border-radius:6px;line-height:1.6;">
+                    <strong style="color:#15803D;">Vai trò nền tảng:</strong> Góp Gió Volunteer là kênh <strong>quảng bá sự kiện, tiếp nhận đăng ký, điểm danh tham gia và xuất danh sách tình nguyện viên</strong> cho các đơn vị tổ chức. Quy định chi tiết và giấy chứng nhận (nếu có) sẽ do từng đơn vị tổ chức trực tiếp xét duyệt và cấp riêng.
+                </div>
                 <div class="d-flex flex-wrap gap-3">
                     <a href="/events" class="btn btn-gg-primary px-4 py-2">
                         Khám phá hoạt động
@@ -58,9 +61,9 @@
             </div>
             <div class="col-6 col-lg-3">
                 <div class="gg-stats-item">
-                    <div class="gg-stats-number"><?= number_format((float)$communityStats['total_hours'], 1) ?> giờ</div>
-                    <div class="gg-stats-label">Giờ tình nguyện đã xác nhận</div>
-                    <div class="gg-stats-note">Đối chiếu qua điểm danh QR hai chiều</div>
+                    <div class="gg-stats-number"><?= (int)$communityStats['total_participations'] ?></div>
+                    <div class="gg-stats-label">Lượt tham gia đã điểm danh</div>
+                    <div class="gg-stats-note">Ghi nhận có mặt trực tiếp tại sự kiện</div>
                 </div>
             </div>
             <div class="col-6 col-lg-3">
@@ -102,7 +105,8 @@
                     $regV = (int)$ev['registered_count'];
                     $remainingSlots = max(0, $maxV - $regV);
                     $pct = min(100, round(($regV / $maxV) * 100));
-                    $isOpen = ($ev['status'] === 'approved' && $remainingSlots > 0);
+                    $isEnded = is_event_ended($ev);
+                    $isClosed = is_registration_closed($ev);
                     ?>
                     <div class="col-md-6 col-lg-4">
                         <article class="gg-card gg-card-hover h-100 d-flex flex-column">
@@ -119,13 +123,7 @@
                                     </span>
                                 </div>
                                 <div class="position-absolute top-0 end-0 m-2">
-                                    <?php if ($isOpen): ?>
-                                        <span class="gg-badge badge-success">Đang nhận đăng ký</span>
-                                    <?php elseif ($remainingSlots === 0 && $ev['status'] === 'approved'): ?>
-                                        <span class="gg-badge badge-warning">Đã đủ số lượng</span>
-                                    <?php else: ?>
-                                        <?= status_badge_Event($ev['status']) ?>
-                                    <?php endif; ?>
+                                    <?= status_badge_Event($ev['status'], $ev) ?>
                                 </div>
                             </div>
 
@@ -154,15 +152,21 @@
                                 <div class="pt-3 border-top mt-auto">
                                     <div class="d-flex justify-content-between align-items-center small mb-1">
                                         <span class="text-dark fw-medium">Đã đăng ký: <strong><?= $regV ?>/<?= $maxV ?></strong></span>
-                                        <span class="<?= $remainingSlots > 0 ? 'text-success' : 'text-danger' ?> fw-medium">
-                                            <?= $remainingSlots > 0 ? 'Còn ' . $remainingSlots . ' chỗ' : 'Hết chỗ trống' ?>
-                                        </span>
+                                        <?php if ($isEnded): ?>
+                                            <span class="text-muted fw-medium">Đã kết thúc</span>
+                                        <?php elseif ($isClosed): ?>
+                                            <span class="text-warning fw-medium">Hết hạn đăng ký</span>
+                                        <?php else: ?>
+                                            <span class="<?= $remainingSlots > 0 ? 'text-success' : 'text-danger' ?> fw-medium">
+                                                <?= $remainingSlots > 0 ? 'Còn ' . $remainingSlots . ' chỗ' : 'Hết chỗ trống' ?>
+                                            </span>
+                                        <?php endif; ?>
                                     </div>
                                     <div class="gg-progress mb-3">
                                         <div class="gg-progress-bar" style="width: <?= $pct ?>%;"></div>
                                     </div>
                                     <div class="d-flex justify-content-between align-items-center">
-                                        <span class="small text-muted">Định mức: <strong class="text-dark"><?= number_format((float)$ev['max_hours'], 1) ?> giờ</strong></span>
+                                        <span class="small text-muted">Hạn ĐK: <strong class="text-dark"><?= format_date($ev['registration_deadline']) ?></strong></span>
                                         <a href="/events/<?= (int)$ev['id'] ?>" class="btn btn-gg-outline btn-sm">
                                             Xem chi tiết
                                         </a>
@@ -226,7 +230,7 @@
             <div class="col-lg-7">
                 <div class="gg-section-kicker">Ghi chép từ thực địa</div>
                 <h2 class="mb-1">Những buổi sáng cuối tuần không ngủ của tình nguyện viên</h2>
-                <p class="gg-section-desc mb-0">Đằng sau mỗi giờ tình nguyện được ghi nhận trên hệ thống là những công việc cụ thể, thiết thực tại từng con hẻm, điểm trường và cánh rừng ven biển.</p>
+                <p class="gg-section-desc mb-0">Đằng sau mỗi sự kiện được các câu lạc bộ quảng bá trên hệ thống là những công việc cụ thể, thiết thực tại từng con hẻm, điểm trường và cánh rừng ven biển.</p>
             </div>
         </div>
 
@@ -286,18 +290,18 @@
     </div>
 </section>
 
-<!-- 6. QUY TRÌNH THAM GIA (BỐ CỤC DÒNG THỨ TỰ 01-05 RÕ RÀNG) -->
+<!-- 6. QUY TRÌNH THAM GIA (BỐ CỤC DÒNG THỨ TỰ 01-04 RÕ RÀNG) -->
 <section class="gg-section gg-section-soft border-top border-bottom">
     <div class="container">
         <div class="row g-4 g-lg-5">
             <div class="col-lg-4">
                 <div class="gg-section-kicker">Hướng dẫn tham gia</div>
-                <h2 class="mb-3">Quy trình đăng ký và xác nhận giờ tình nguyện</h2>
+                <h2 class="mb-3">Quy trình quảng bá, đăng ký &amp; điểm danh sự kiện</h2>
                 <p class="text-muted small mb-4" style="line-height:1.7;">
-                    Hệ thống Góp Gió Volunteer loại bỏ việc điểm danh giấy thủ công dễ thất lạc. Mọi bước từ khi đăng ký đến khi nhận giấy chứng nhận đều có mã định danh đối chiếu rõ ràng.
+                    Góp Gió Volunteer chỉ đóng vai trò nền tảng <strong>quảng bá sự kiện của các đơn vị</strong>, hỗ trợ tiếp nhận đăng ký, điểm danh có mặt và xuất danh sách tình nguyện viên. Mọi quy tắc riêng và giấy chứng nhận (nếu có) sẽ do chính Đơn vị tổ chức xét duyệt và cấp phát.
                 </p>
-                <a href="/certificate/verify" class="btn btn-gg-outline btn-sm">
-                    Kiểm tra mẫu chứng nhận điện tử
+                <a href="/about" class="btn btn-gg-outline btn-sm">
+                    Tìm hiểu thêm về vai trò nền tảng
                 </a>
             </div>
             <div class="col-lg-8">
@@ -305,36 +309,29 @@
                     <div class="gg-process-row">
                         <div class="gg-process-num">01</div>
                         <div>
-                            <h4 class="mb-1">Tra cứu và chọn hoạt động phù hợp</h4>
-                            <p class="small text-muted mb-0">Xem kỹ thời gian tập kết, địa điểm, nhiệm vụ cụ thể và số lượng tình nguyện viên còn nhận trước khi bấm đăng ký.</p>
+                            <h4 class="mb-1">Khám phá sự kiện do các đơn vị quảng bá</h4>
+                            <p class="small text-muted mb-0">Xem chi tiết thời gian, địa điểm tập kết, yêu cầu và quy định riêng của từng câu lạc bộ / đơn vị tổ chức trước khi đăng ký.</p>
                         </div>
                     </div>
                     <div class="gg-process-row">
                         <div class="gg-process-num">02</div>
                         <div>
-                            <h4 class="mb-1">Nhận mã QR định danh cá nhân</h4>
-                            <p class="small text-muted mb-0">Sau khi đăng ký, hệ thống cấp một mã QR riêng biệt cho từng tình nguyện viên theo từng sự kiện trong Bảng điều khiển.</p>
+                            <h4 class="mb-1">Đăng ký trực tuyến &amp; nhận mã QR định danh</h4>
+                            <p class="small text-muted mb-0">Khi còn chỉ tiêu, bạn được xác nhận chỗ ngay và nhận mã QR cá nhân; khi đã đủ chỗ, hệ thống tự động xếp vào Danh sách chờ (Waitlist).</p>
                         </div>
                     </div>
                     <div class="gg-process-row">
                         <div class="gg-process-num">03</div>
                         <div>
-                            <h4 class="mb-1">Điểm danh Check-in &amp; Check-out tại hiện trường</h4>
-                            <p class="small text-muted mb-0">Ban tổ chức quét mã QR của bạn khi bắt đầu nhận nhiệm vụ và khi kết thúc buổi hoạt động để ghi nhận thời lượng thực tế.</p>
+                            <h4 class="mb-1">Điểm danh tham gia tại hiện trường</h4>
+                            <p class="small text-muted mb-0">Tại ngày diễn ra chương trình, Ban tổ chức quét mã QR hoặc điểm danh trực tiếp để xác nhận bạn có mặt tham gia sự kiện.</p>
                         </div>
                     </div>
                     <div class="gg-process-row">
                         <div class="gg-process-num">04</div>
                         <div>
-                            <h4 class="mb-1">Đối soát và phê duyệt số giờ đóng góp</h4>
-                            <p class="small text-muted mb-0">Đơn vị tổ chức kiểm tra nhật ký điểm danh và xác nhận số giờ tình nguyện vào hồ sơ tích lũy của bạn.</p>
-                        </div>
-                    </div>
-                    <div class="gg-process-row">
-                        <div class="gg-process-num">05</div>
-                        <div>
-                            <h4 class="mb-1">Cấp chứng nhận PDF có mã tra cứu công khai</h4>
-                            <p class="small text-muted mb-0">Tải về chứng nhận PDF phục vụ xét rèn luyện sinh viên hoặc hồ sơ cá nhân; nhà trường có thể quét mã xác thực trực tuyến.</p>
+                            <h4 class="mb-1">Đơn vị xuất danh sách &amp; cấp chứng nhận theo quy định riêng</h4>
+                            <p class="small text-muted mb-0">Đơn vị tổ chức xuất tệp Excel (.xlsx) danh sách tình nguyện viên sau sự kiện để quản lý nội bộ và tự cấp giấy chứng nhận/chứng chỉ theo quy chế riêng của đơn vị.</p>
                         </div>
                     </div>
                 </div>
@@ -373,8 +370,8 @@
                                 </div>
                                 <div class="small text-muted mb-2"><?= e($org['address']) ?></div>
                                 <div class="d-flex flex-wrap gap-3 small text-muted">
-                                    <span>Đã tổ chức: <strong class="text-dark"><?= (int)$org['total_events'] ?> chương trình</strong></span>
-                                    <span>Tổng giờ xác nhận: <strong class="text-dark"><?= number_format((float)$org['total_hours'], 1) ?> giờ</strong></span>
+                                    <span>Đã quảng bá: <strong class="text-dark"><?= (int)$org['total_events'] ?> chương trình</strong></span>
+                                    <span>Lượt tham gia: <strong class="text-dark"><?= (int)($org['total_attended'] ?? 0) ?> lượt</strong></span>
                                     <span>Đánh giá: <strong class="text-dark"><?= number_format((float)$org['avg_rating'], 1) ?>/5.0</strong></span>
                                 </div>
                             </div>
@@ -402,7 +399,7 @@
                                 <tr>
                                     <th>#</th>
                                     <th>Tình nguyện viên</th>
-                                    <th class="text-end">Giờ tích lũy</th>
+                                    <th class="text-end">Hoạt động tham gia</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -418,12 +415,12 @@
                                                      loading="lazy">
                                                 <div>
                                                     <div class="fw-medium small text-dark"><?= e($vol['full_name']) ?></div>
-                                                    <div class="text-muted" style="font-size:0.74rem;"><?= (int)$vol['events_attended'] ?> hoạt động đã hoàn thành</div>
+                                                    <div class="text-muted" style="font-size:0.74rem;"><?= e(volunteer_rank_badge((int)$vol['events_attended'])['name']) ?></div>
                                                 </div>
                                             </div>
                                         </td>
                                         <td class="text-end">
-                                            <span class="fw-semibold text-dark small"><?= number_format((float)$vol['confirmed_hours'], 1) ?> giờ</span>
+                                            <span class="fw-semibold text-dark small"><?= (int)$vol['events_attended'] ?> sự kiện</span>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -486,7 +483,7 @@
                     <p class="gg-section-kicker mb-2" style="color:#15803D;">Đồng hành cùng Góp Gió Volunteer</p>
                     <h2 class="mb-2">Sẵn sàng bắt đầu hành trình tình nguyện tiếp theo của bạn?</h2>
                     <p class="text-muted mb-0" style="max-width:60ch;">
-                        Đăng ký tài khoản miễn phí để theo dõi lịch hoạt động hàng tuần, lưu trữ mã QR điểm danh và quản lý hồ sơ giờ tình nguyện cá nhân.
+                        Đăng ký tài khoản miễn phí để theo dõi lịch hoạt động từ các câu lạc bộ, lưu mã QR điểm danh và quản lý danh sách sự kiện bạn đã tham gia.
                     </p>
                 </div>
                 <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">

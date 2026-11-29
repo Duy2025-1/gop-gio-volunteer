@@ -82,7 +82,7 @@
                     <article class="gg-card gg-card-hover p-4 h-100 d-flex flex-column">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <span class="gg-badge badge-danger">Điểm hiến máu nhân đạo</span>
-                            <?= status_badge_Event($ev['status']) ?>
+                            <?= status_badge_Event($ev['status'], $ev) ?>
                         </div>
                         <h3 class="h4 mb-2">
                             <a href="/events/<?= (int)$ev['id'] ?>" class="text-dark text-decoration-none"><?= e($ev['title']) ?></a>
@@ -95,7 +95,13 @@
                             <div><strong>Địa điểm:</strong> <?= e($ev['location']) ?></div>
                             <div>
                                 <strong>Chỉ tiêu tiếp nhận:</strong> <?= (int)($ev['blood_target_units'] ?: $maxV) ?> đơn vị
-                                <span class="ms-2 text-muted">(Đã đăng ký: <?= $regV ?>/<?= $maxV ?> — Còn <?= $remaining ?> chỗ)</span>
+                                <?php if (is_event_ended($ev)): ?>
+                                    <span class="ms-2 text-muted">(Đã tiếp nhận: <?= $regV ?>/<?= $maxV ?> — Đã kết thúc)</span>
+                                <?php elseif (is_registration_closed($ev)): ?>
+                                    <span class="ms-2 text-warning">(Đã đăng ký: <?= $regV ?>/<?= $maxV ?> — Hết hạn đăng ký)</span>
+                                <?php else: ?>
+                                    <span class="ms-2 text-muted">(Đã đăng ký: <?= $regV ?>/<?= $maxV ?> — Còn <?= $remaining ?> chỗ)</span>
+                                <?php endif; ?>
                             </div>
                             <?php if (!empty($ev['pre_donation_instructions'])): ?>
                                 <div class="pt-2 border-top text-muted">
@@ -106,8 +112,8 @@
 
                         <div class="mt-auto d-flex justify-content-between align-items-center pt-2">
                             <span class="small text-muted">Liên hệ: <strong class="text-dark"><?= e($ev['contact_info'] ?: '028 3855 4137') ?></strong></span>
-                            <a href="/events/<?= (int)$ev['id'] ?>" class="btn btn-gg-primary btn-sm px-3">
-                                Chọn khung giờ &amp; Đăng ký
+                            <a href="/events/<?= (int)$ev['id'] ?>" class="btn <?= is_registration_closed($ev) ? 'btn-gg-outline' : 'btn-gg-primary' ?> btn-sm px-3">
+                                <?= is_registration_closed($ev) ? 'Xem chi tiết' : 'Chọn khung giờ &amp; Đăng ký' ?>
                             </a>
                         </div>
                     </article>

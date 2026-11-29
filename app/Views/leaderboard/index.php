@@ -1,9 +1,9 @@
 <div class="gg-page-header">
     <div class="container">
-        <div class="gg-section-kicker">Ghi nhận đóng góp thực tế</div>
+        <div class="gg-section-kicker">Ghi nhận đóng góp cộng đồng</div>
         <h1 class="h2 mb-1">Bảng xếp hạng tình nguyện viên &amp; đơn vị tổ chức</h1>
         <p class="gg-section-desc mb-0">
-            Số liệu tổng hợp tự động dựa trên <strong>số giờ tình nguyện đã được Ban tổ chức đối soát và phê duyệt</strong> sau mỗi chương trình. Không tính các lượt đăng ký vắng mặt hoặc đang chờ duyệt.
+            Số liệu tổng hợp tự động dựa trên <strong>số hoạt động đã được Ban tổ chức điểm danh có mặt thực tế</strong>. Không tính các lượt hủy đăng ký hoặc vắng mặt.
         </p>
     </div>
 </div>
@@ -36,7 +36,7 @@
     <div class="tab-content">
         <?php
         $volunteerTables = [
-            'tab-all' => ['title' => 'Ghi nhận giờ tình nguyện tích lũy toàn thời gian', 'rows' => $topAllTime, 'active' => true],
+            'tab-all' => ['title' => 'Tình nguyện viên tích cực tích lũy toàn thời gian', 'rows' => $topAllTime, 'active' => true],
             'tab-month' => ['title' => 'Tình nguyện viên tích cực trong tháng', 'rows' => $topMonth, 'active' => false],
             'tab-year' => ['title' => 'Tình nguyện viên tích cực năm ' . date('Y'), 'rows' => $topYear, 'active' => false],
         ];
@@ -48,7 +48,7 @@
                         <h2 class="h4 mb-0"><?= e($tbl['title']) ?></h2>
                     </div>
                     <?php if (empty($tbl['rows'])): ?>
-                        <div class="gg-empty-state border-0">Chưa có bản ghi giờ tình nguyện được xác nhận trong kỳ thống kê này.</div>
+                        <div class="gg-empty-state border-0">Chưa có bản ghi điểm danh tham gia nào trong kỳ thống kê này.</div>
                     <?php else: ?>
                         <div class="table-responsive">
                             <table class="table gg-table align-middle mb-0">
@@ -57,15 +57,14 @@
                                         <th style="width:70px;">Thứ tự</th>
                                         <th>Tình nguyện viên</th>
                                         <th>Khu vực</th>
-                                        <th>Mức đóng góp</th>
-                                        <th class="text-center">Hoạt động hoàn thành</th>
-                                        <th class="text-center">Chứng nhận đã cấp</th>
-                                        <th class="text-end">Giờ đã xác nhận</th>
+                                        <th>Mức gắn kết</th>
+                                        <th class="text-center">Lượt hiến máu</th>
+                                        <th class="text-end">Sự kiện đã tham gia</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php foreach ($tbl['rows'] as $i => $row): ?>
-                                        <?php $rankBadge = volunteer_rank_badge((float)$row['confirmed_hours']); ?>
+                                        <?php $rankBadge = volunteer_rank_badge((int)$row['events_attended']); ?>
                                         <tr>
                                             <td>
                                                 <span class="fw-semibold px-2 py-1 rounded small"
@@ -87,9 +86,12 @@
                                             <td>
                                                 <span class="gg-badge badge-neutral"><?= e($rankBadge['name']) ?></span>
                                             </td>
-                                            <td class="text-center fw-medium"><?= (int)$row['events_attended'] ?></td>
-                                            <td class="text-center"><?= (int)$row['certificates_count'] ?></td>
-                                            <td class="text-end fw-bold" style="color:#15803D;"><?= number_format((float)$row['confirmed_hours'], 1) ?> giờ</td>
+                                            <td class="text-center">
+                                                <?= (int)($row['blood_donations_count'] ?? 0) > 0
+                                                    ? '<span class="gg-badge badge-danger">' . (int)$row['blood_donations_count'] . ' lần</span>'
+                                                    : '<span class="text-muted">—</span>' ?>
+                                            </td>
+                                            <td class="text-end fw-bold" style="color:#15803D;"><?= (int)$row['events_attended'] ?> sự kiện</td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -113,10 +115,10 @@
                                 <th style="width:70px;">Thứ tự</th>
                                 <th>Đơn vị tổ chức</th>
                                 <th>Xác minh</th>
-                                <th class="text-center">Số chương trình</th>
-                                <th class="text-center">Lượt TNV tham gia</th>
+                                <th class="text-center">Chương trình quảng bá</th>
+                                <th class="text-center">Lượt đăng ký</th>
                                 <th class="text-center">Đánh giá trung bình</th>
-                                <th class="text-end">Tổng giờ điều phối</th>
+                                <th class="text-end">Đã điểm danh tham gia</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -140,7 +142,7 @@
                                     <td class="text-center fw-medium"><?= (int)$org['total_events'] ?></td>
                                     <td class="text-center"><?= (int)$org['total_participants'] ?></td>
                                     <td class="text-center fw-medium"><?= number_format((float)$org['avg_rating'], 1) ?>/5.0</td>
-                                    <td class="text-end fw-bold" style="color:#15803D;"><?= number_format((float)$org['total_hours'], 1) ?> giờ</td>
+                                    <td class="text-end fw-bold" style="color:#15803D;"><?= (int)($org['total_attended'] ?? 0) ?> lượt</td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

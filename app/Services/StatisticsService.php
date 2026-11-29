@@ -6,6 +6,9 @@ namespace App\Services;
 use App\Core\Database;
 use PDO;
 
+/**
+ * StatisticsService - Tổng hợp số liệu hoạt động quảng bá sự kiện, lượt đăng ký và điểm danh thực tế
+ */
 class StatisticsService
 {
     private PDO $db;
@@ -25,8 +28,8 @@ class StatisticsService
             "SELECT COUNT(*) FROM events WHERE status IN ('Published', 'Ongoing', 'Completed')"
         )->fetchColumn();
 
-        $totalHours = (float)$this->db->query(
-            "SELECT COALESCE(SUM(hours), 0) FROM volunteer_hours WHERE status = 'Approved'"
+        $totalParticipations = (int)$this->db->query(
+            "SELECT COUNT(*) FROM registrations WHERE status = 'Attended'"
         )->fetchColumn();
 
         $totalOrganizations = (int)$this->db->query(
@@ -40,14 +43,14 @@ class StatisticsService
         return [
             'total_volunteers' => $totalVolunteers,
             'total_events' => $totalEvents,
-            'total_hours' => round($totalHours, 1),
+            'total_participations' => $totalParticipations,
             'total_organizations' => $totalOrganizations,
             'total_blood_appointments' => $totalBloodAppointments,
         ];
     }
 
     /**
-     * Bảng xếp hạng Tình nguyện viên (chỉ tính số giờ đã được duyệt Approved)
+     * Bảng ghi nhận Tình nguyện viên tích cực (dựa trên số hoạt động đã điểm danh tham gia thực tế)
      */
     public function getTopVolunteers(string $period = 'all', int $limit = 10): array
     {
@@ -55,25 +58,24 @@ class StatisticsService
         $params = [];
 
         if ($period === 'month') {
-            // Current or most recent active month in 2026
-            $dateFilter = " AND vh.created_at >= :start_date";
-            $params['start_date'] = '2026-10-01 00:00:00';
+            $dateFilter = " AND e.start_time >= :start_date";
+            $params['start_date'] = date('Y-m-01 00:00:00');
         } elseif ($period === 'year') {
-            $dateFilter = " AND vh.created_at >= :start_date";
-            $params['start_date'] = '2026-01-01 00:00:00';
+            $dateFilter = " AND e.start_time >= :start_date";
+            $params['start_date'] = date('Y-01-01 00:00:00');
         }
 
         $sql = "SELECT u.id, u.full_name, u.avatar, u.address, u.blood_type,
-                       COALESCE(SUM(vh.hours), 0) AS confirmed_hours,
-                       COUNT(DISTINCT vh.event_id) AS events_attended,
-                       (SELECT COUNT(*) FROM certificates c WHERE c.user_id = u.id AND c.status = 'Valid') AS certificates_count
+                       COUNT(DISTINCT r.event_id) AS events_attended,
+                       (SELECT COUNT(*) FROM blood_donation_appointments bda WHERE bda.user_id = u.id AND bda.status = 'Completed') AS blood_donations_count
                 FROM users u
-                INNER JOIN roles r ON r.id = u.role_id
-                LEFT JOIN volunteer_hours vh ON vh.user_id = u.id AND vh.status = 'Approved' {$dateFilter}
-                WHERE r.slug = 'volunteer' AND u.status = 'Active'
+                INNER JOIN roles ro ON ro.id = u.role_id
+                INNER JOIN registrations r ON r.user_id = u.id AND r.status = 'Attended'
+                INNER JOIN events e ON e.id = r.event_id {$dateFilter}
+                WHERE ro.slug = 'volunteer' AND u.status = 'Active'
                 GROUP BY u.id, u.full_name, u.avatar, u.address, u.blood_type
-                HAVING confirmed_hours > 0
-                ORDER BY confirmed_hours DESC, events_attended DESC
+                HAVING COUNT(DISTINCT r.event_id) > 0
+                ORDER BY events_attended DESC, blood_donations_count DESC, u.id ASC
                 LIMIT " . (int)$limit;
 
         $stmt = $this->db->prepare($sql);
@@ -86,13 +88,8 @@ class StatisticsService
         return $this->db->query(
             "SELECT o.id, o.name, o.slug, o.logo, o.address, o.verification_status,
                     COUNT(DISTINCT e.id) AS total_events,
-                    COUNT(DISTINCT r.id) AS total_participants,
-                    COALESCE((
-                        SELECT SUM(vh.hours)
-                        FROM volunteer_hours vh
-                        INNER JOIN events ev ON ev.id = vh.event_id
-                        WHERE ev.organization_id = o.id AND vh.status = 'Approved'
-                    ), 0) AS total_hours,
+                    COUNT(DISTINCT CASE WHEN r.status IN ('Confirmed', 'Attended') THEN r.id END) AS total_participants,
+                    COUNT(DISTINCT CASE WHEN r.status = 'Attended' THEN r.id END) AS total_attended,
                     COALESCE((
                         SELECT AVG(rv.rating)
                         FROM reviews rv
@@ -100,22 +97,16 @@ class StatisticsService
                     ), 5.0) AS avg_rating
              FROM organizations o
              LEFT JOIN events e ON e.organization_id = o.id AND e.status IN ('Published', 'Ongoing', 'Completed')
-             LEFT JOIN registrations r ON r.event_id = e.id AND r.status IN ('Confirmed', 'Attended')
+             LEFT JOIN registrations r ON r.event_id = e.id
              WHERE o.status = 'Active'
              GROUP BY o.id, o.name, o.slug, o.logo, o.address, o.verification_status
-             ORDER BY total_hours DESC, total_events DESC
+             ORDER BY total_events DESC, total_attended DESC, total_participants DESC
              LIMIT " . (int)$limit
         )->fetchAll();
     }
 
     public function getVolunteerDashboardStats(int $userId): array
     {
-        $stmtHours = $this->db->prepare(
-            "SELECT COALESCE(SUM(hours), 0) FROM volunteer_hours WHERE user_id = :uid AND status = 'Approved'"
-        );
-        $stmtHours->execute(['uid' => $userId]);
-        $totalHours = round((float)$stmtHours->fetchColumn(), 1);
-
         $stmtEvents = $this->db->prepare(
             "SELECT COUNT(*) FROM registrations WHERE user_id = :uid AND status = 'Attended'"
         );
@@ -124,43 +115,57 @@ class StatisticsService
 
         $stmtUpcoming = $this->db->prepare(
             "SELECT COUNT(*) FROM registrations r INNER JOIN events e ON e.id = r.event_id
-             WHERE r.user_id = :uid AND r.status IN ('Confirmed', 'Waitlisted') AND e.status IN ('Published', 'Ongoing')"
+             WHERE r.user_id = :uid AND r.status IN ('Confirmed', 'Waitlisted')
+               AND e.status IN ('Published', 'Ongoing') AND e.end_time >= :now"
         );
-        $stmtUpcoming->execute(['uid' => $userId]);
+        $stmtUpcoming->execute(['uid' => $userId, 'now' => date('Y-m-d H:i:s')]);
         $upcomingEvents = (int)$stmtUpcoming->fetchColumn();
 
-        $stmtCerts = $this->db->prepare(
-            "SELECT COUNT(*) FROM certificates WHERE user_id = :uid AND status = 'Valid'"
+        $stmtActive = $this->db->prepare(
+            "SELECT COUNT(*) FROM registrations WHERE user_id = :uid AND status IN ('Confirmed', 'Pending')"
         );
-        $stmtCerts->execute(['uid' => $userId]);
-        $totalCertificates = (int)$stmtCerts->fetchColumn();
+        $stmtActive->execute(['uid' => $userId]);
+        $activeRegistrations = (int)$stmtActive->fetchColumn();
 
-        // Monthly chart data (Months 06/2026 - 12/2026)
+        $stmtWaitlist = $this->db->prepare(
+            "SELECT COUNT(*) FROM registrations WHERE user_id = :uid AND status = 'Waitlisted'"
+        );
+        $stmtWaitlist->execute(['uid' => $userId]);
+        $waitlistedCount = (int)$stmtWaitlist->fetchColumn();
+
+        $stmtBlood = $this->db->prepare(
+            "SELECT COUNT(*) FROM blood_donation_appointments WHERE user_id = :uid AND status = 'Completed'"
+        );
+        $stmtBlood->execute(['uid' => $userId]);
+        $bloodDonationsCount = (int)$stmtBlood->fetchColumn();
+
+        // Monthly chart data: số hoạt động đã điểm danh tham gia (Tháng 06 - 12/2026)
         $months = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
-        $monthlyHours = array_fill_keys($months, 0.0);
+        $monthlyEvents = array_fill_keys($months, 0);
 
         $stmtRows = $this->db->prepare(
-            "SELECT vh.hours, e.start_time
-             FROM volunteer_hours vh
-             INNER JOIN events e ON e.id = vh.event_id
-             WHERE vh.user_id = :uid AND vh.status = 'Approved'"
+            "SELECT e.start_time
+             FROM registrations r
+             INNER JOIN events e ON e.id = r.event_id
+             WHERE r.user_id = :uid AND r.status = 'Attended'"
         );
         $stmtRows->execute(['uid' => $userId]);
         foreach ($stmtRows->fetchAll() as $row) {
             $ym = substr((string)$row['start_time'], 0, 7);
-            if (isset($monthlyHours[$ym])) {
-                $monthlyHours[$ym] += (float)$row['hours'];
+            if (isset($monthlyEvents[$ym])) {
+                $monthlyEvents[$ym]++;
             }
         }
 
         return [
-            'total_hours' => $totalHours,
             'attended_events' => $attendedEvents,
             'upcoming_events' => $upcomingEvents,
-            'total_certificates' => $totalCertificates,
-            'badge' => volunteer_rank_badge($totalHours),
+            'active_registrations' => $activeRegistrations,
+            'waitlisted_count' => $waitlistedCount,
+            'blood_donations_count' => $bloodDonationsCount,
+            'badge' => volunteer_rank_badge($attendedEvents),
             'chart_labels' => ['Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
-            'chart_values' => array_values($monthlyHours),
+            'chart_values' => array_values($monthlyEvents),
         ];
     }
 
@@ -171,9 +176,9 @@ class StatisticsService
         $totalEvents = (int)$stmtTotalEv->fetchColumn();
 
         $stmtActiveEv = $this->db->prepare(
-            "SELECT COUNT(*) FROM events WHERE organization_id = :oid AND status IN ('Published', 'Ongoing')"
+            "SELECT COUNT(*) FROM events WHERE organization_id = :oid AND status IN ('Published', 'Ongoing') AND end_time >= :now"
         );
-        $stmtActiveEv->execute(['oid' => $orgId]);
+        $stmtActiveEv->execute(['oid' => $orgId, 'now' => date('Y-m-d H:i:s')]);
         $activeEvents = (int)$stmtActiveEv->fetchColumn();
 
         $stmtReg = $this->db->prepare(
@@ -190,19 +195,19 @@ class StatisticsService
         $stmtAttended->execute(['oid' => $orgId]);
         $totalAttended = (int)$stmtAttended->fetchColumn();
 
-        $stmtHours = $this->db->prepare(
-            "SELECT COALESCE(SUM(vh.hours), 0) FROM volunteer_hours vh INNER JOIN events e ON e.id = vh.event_id
-             WHERE e.organization_id = :oid AND vh.status = 'Approved'"
+        $stmtAbsent = $this->db->prepare(
+            "SELECT COUNT(*) FROM registrations r INNER JOIN events e ON e.id = r.event_id
+             WHERE e.organization_id = :oid AND r.status = 'Absent'"
         );
-        $stmtHours->execute(['oid' => $orgId]);
-        $totalHours = round((float)$stmtHours->fetchColumn(), 1);
+        $stmtAbsent->execute(['oid' => $orgId]);
+        $totalAbsent = (int)$stmtAbsent->fetchColumn();
 
         return [
             'total_events' => $totalEvents,
             'active_events' => $activeEvents,
             'total_registrations' => $totalRegistrations,
             'total_attended' => $totalAttended,
-            'total_hours' => $totalHours,
+            'total_absent' => $totalAbsent,
         ];
     }
 
@@ -215,9 +220,7 @@ class StatisticsService
         $totalOrganizations = (int)$this->db->query("SELECT COUNT(*) FROM organizations")->fetchColumn();
         $totalEvents = (int)$this->db->query("SELECT COUNT(*) FROM events")->fetchColumn();
         $totalRegistrations = (int)$this->db->query("SELECT COUNT(*) FROM registrations WHERE status != 'Cancelled'")->fetchColumn();
-        $totalHours = round((float)$this->db->query(
-            "SELECT COALESCE(SUM(hours), 0) FROM volunteer_hours WHERE status = 'Approved'"
-        )->fetchColumn(), 1);
+        $totalAttended = (int)$this->db->query("SELECT COUNT(*) FROM registrations WHERE status = 'Attended'")->fetchColumn();
         $pendingEvents = (int)$this->db->query("SELECT COUNT(*) FROM events WHERE status = 'Pending'")->fetchColumn();
         $pendingOrganizations = (int)$this->db->query(
             "SELECT COUNT(*) FROM organizations WHERE verification_status = 'Pending'"
@@ -227,7 +230,7 @@ class StatisticsService
         $months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
         $eventsByMonth = array_fill_keys($months, 0);
         $participationsByMonth = array_fill_keys($months, 0);
-        $hoursByMonth = array_fill_keys($months, 0.0);
+        $attendedByMonth = array_fill_keys($months, 0);
 
         foreach ($this->db->query("SELECT start_time FROM events")->fetchAll() as $ev) {
             $ym = substr((string)$ev['start_time'], 0, 7);
@@ -237,20 +240,14 @@ class StatisticsService
         }
 
         foreach ($this->db->query(
-            "SELECT e.start_time FROM registrations r INNER JOIN events e ON e.id = r.event_id WHERE r.status IN ('Confirmed','Attended')"
+            "SELECT r.status, e.start_time FROM registrations r INNER JOIN events e ON e.id = r.event_id WHERE r.status IN ('Confirmed','Attended')"
         )->fetchAll() as $reg) {
             $ym = substr((string)$reg['start_time'], 0, 7);
             if (isset($participationsByMonth[$ym])) {
                 $participationsByMonth[$ym]++;
             }
-        }
-
-        foreach ($this->db->query(
-            "SELECT vh.hours, e.start_time FROM volunteer_hours vh INNER JOIN events e ON e.id = vh.event_id WHERE vh.status = 'Approved'"
-        )->fetchAll() as $vh) {
-            $ym = substr((string)$vh['start_time'], 0, 7);
-            if (isset($hoursByMonth[$ym])) {
-                $hoursByMonth[$ym] += (float)$vh['hours'];
+            if ($reg['status'] === 'Attended' && isset($attendedByMonth[$ym])) {
+                $attendedByMonth[$ym]++;
             }
         }
 
@@ -269,7 +266,7 @@ class StatisticsService
                 'total_organizations' => $totalOrganizations,
                 'total_events' => $totalEvents,
                 'total_registrations' => $totalRegistrations,
-                'total_hours' => $totalHours,
+                'total_attended' => $totalAttended,
                 'pending_events' => $pendingEvents,
                 'pending_organizations' => $pendingOrganizations,
             ],
@@ -277,7 +274,7 @@ class StatisticsService
                 'month_labels' => ['Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
                 'events_by_month' => array_values($eventsByMonth),
                 'participations_by_month' => array_values($participationsByMonth),
-                'hours_by_month' => array_values($hoursByMonth),
+                'attended_by_month' => array_values($attendedByMonth),
                 'categories' => $categoryDistribution,
             ],
             'top_volunteers' => $this->getTopVolunteers('all', 5),

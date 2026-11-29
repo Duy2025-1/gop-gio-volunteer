@@ -4,7 +4,6 @@ declare(strict_types=1);
 use App\Controllers\AdminController;
 use App\Controllers\AttendanceController;
 use App\Controllers\AuthController;
-use App\Controllers\CertificateController;
 use App\Controllers\ChatController;
 use App\Controllers\EventController;
 use App\Controllers\HomeController;
@@ -54,12 +53,6 @@ $router->post('/events/{eventId}/register', [RegistrationController::class, 'reg
 $router->post('/registrations/{registrationId}/cancel', [RegistrationController::class, 'cancel']);
 $router->get('/registrations/{registrationId}/qr.svg', [RegistrationController::class, 'qrCodeSvg']);
 
-// Certificates & Public Verification
-$router->get('/certificate/verify', [CertificateController::class, 'verifyLookup']);
-$router->get('/certificate/verify/{verificationCode}', [CertificateController::class, 'verify']);
-$router->get('/certificate/download/{verificationCode}', [CertificateController::class, 'downloadPdf']);
-$router->post('/certificates/issue', [CertificateController::class, 'issue'], ['organizer', 'admin']);
-
 // Role Dashboards
 $router->get('/volunteer/dashboard', [VolunteerController::class, 'dashboard'], ['volunteer']);
 
@@ -71,9 +64,9 @@ $router->post('/organizer/events/{id}/state', [OrganizerController::class, 'chan
 $router->get('/organizer/events/{eventId}/export-csv', [OrganizerController::class, 'exportCsv'], ['organizer', 'admin']);
 $router->get('/organizer/events/{eventId}/scanner', [AttendanceController::class, 'scanner'], ['organizer', 'admin']);
 
-// Attendance, QR Scan & Volunteer Hours API / Actions
+// Event Attendance (QR & Manual Present / Absent) & Blood Appointment Update
 $router->post('/api/attendance/scan', [AttendanceController::class, 'apiScan'], ['organizer', 'admin']);
-$router->post('/attendance/hours/approve', [AttendanceController::class, 'approveHours'], ['organizer', 'admin']);
+$router->post('/attendance/mark-absent', [AttendanceController::class, 'markAbsent'], ['organizer', 'admin']);
 $router->post('/attendance/blood/update', [AttendanceController::class, 'updateBloodAppointment'], ['organizer', 'admin']);
 
 // Admin Routes
@@ -82,8 +75,6 @@ $router->post('/admin/users/{id}/toggle-status', [AdminController::class, 'toggl
 $router->post('/admin/organizations/{id}/verify', [AdminController::class, 'verifyOrganization'], ['admin']);
 $router->post('/admin/events/{id}/review', [AdminController::class, 'reviewEvent'], ['admin']);
 $router->post('/admin/categories/create', [AdminController::class, 'saveCategory'], ['admin']);
-$router->post('/admin/hours/adjust', [AdminController::class, 'adjustHours'], ['admin']);
-$router->post('/admin/certificates/{id}/toggle-status', [AdminController::class, 'toggleCertificateStatus'], ['admin']);
 $router->post('/admin/reviews/{id}/moderate', [AdminController::class, 'moderateReview'], ['admin']);
 $router->post('/admin/reports/{id}/resolve', [AdminController::class, 'resolveReport'], ['admin']);
 $router->post('/admin/notifications/broadcast', [AdminController::class, 'broadcastNotification'], ['admin']);

@@ -6,7 +6,6 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Middleware\AuthMiddleware;
 use App\Models\Attendance;
-use App\Models\Certificate;
 use App\Models\Notification;
 use App\Models\Registration;
 use App\Models\User;
@@ -17,7 +16,6 @@ class VolunteerController extends Controller
     private User $userModel;
     private Registration $regModel;
     private Attendance $attendanceModel;
-    private Certificate $certModel;
     private Notification $notificationModel;
     private StatisticsService $statsService;
 
@@ -26,7 +24,6 @@ class VolunteerController extends Controller
         $this->userModel = new User();
         $this->regModel = new Registration();
         $this->attendanceModel = new Attendance();
-        $this->certModel = new Certificate();
         $this->notificationModel = new Notification();
         $this->statsService = new StatisticsService();
     }
@@ -40,12 +37,13 @@ class VolunteerController extends Controller
         $stats = $this->statsService->getVolunteerDashboardStats($userId);
         $registrations = $this->regModel->getByUser($userId);
         $attendanceHistory = $this->attendanceModel->getAttendanceHistoryByUser($userId);
-        $certificates = $this->certModel->getByUser($userId);
         $notifications = $this->notificationModel->getByUser($userId, 20);
 
         $upcomingRegistrations = array_values(array_filter(
             $registrations,
-            fn($r) => in_array($r['status'], ['Confirmed', 'Waitlisted'], true) && in_array($r['event_status'], ['Published', 'Ongoing'], true)
+            fn($r) => in_array($r['status'], ['Confirmed', 'Waitlisted'], true)
+                && in_array($r['event_status'], ['Published', 'Ongoing'], true)
+                && !is_event_ended(['status' => $r['event_status'], 'end_time' => $r['end_time'] ?? ''])
         ));
 
         $this->render('volunteer/dashboard', [
@@ -55,7 +53,6 @@ class VolunteerController extends Controller
             'registrations' => $registrations,
             'upcomingRegistrations' => $upcomingRegistrations,
             'attendanceHistory' => $attendanceHistory,
-            'certificates' => $certificates,
             'notifications' => $notifications,
             'activeTab' => $_GET['tab'] ?? 'overview',
         ]);

@@ -17,6 +17,9 @@ $badge = $stats['badge'];
                         <?php if (!empty($profile['blood_type'])): ?>
                             <span class="gg-badge badge-danger">Nhóm máu <?= e($profile['blood_type']) ?></span>
                         <?php endif; ?>
+                        <?php if (!empty($stats['blood_donations_count'])): ?>
+                            <span class="gg-badge badge-danger">Đã hiến máu <?= (int)$stats['blood_donations_count'] ?> lần</span>
+                        <?php endif; ?>
                     </div>
                     <div class="small text-muted">
                         <?= e($profile['email']) ?> &bull; <?= e($profile['phone'] ?: 'Chưa cập nhật SĐT') ?> &bull; <?= e($profile['address'] ?: 'TP. Hồ Chí Minh') ?>
@@ -36,26 +39,26 @@ $badge = $stats['badge'];
     <div class="row gg-stats-strip g-0 mb-4 bg-white border px-3" style="border-radius:8px;">
         <div class="col-6 col-lg-3">
             <div class="gg-stats-item">
-                <div class="gg-stats-number"><?= number_format((float)$stats['total_hours'], 1) ?> giờ</div>
-                <div class="gg-stats-label">Giờ tình nguyện đã xác nhận</div>
-            </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="gg-stats-item">
                 <div class="gg-stats-number"><?= (int)$stats['attended_events'] ?></div>
-                <div class="gg-stats-label">Hoạt động đã hoàn thành</div>
-            </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="gg-stats-item">
-                <div class="gg-stats-number"><?= (int)$stats['total_certificates'] ?></div>
-                <div class="gg-stats-label">Chứng nhận PDF đã cấp</div>
+                <div class="gg-stats-label">Hoạt động đã tham gia</div>
             </div>
         </div>
         <div class="col-6 col-lg-3">
             <div class="gg-stats-item">
                 <div class="gg-stats-number"><?= (int)$stats['upcoming_events'] ?></div>
                 <div class="gg-stats-label">Lịch hoạt động sắp tới</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="gg-stats-item">
+                <div class="gg-stats-number"><?= (int)($stats['waitlisted_count'] ?? 0) ?></div>
+                <div class="gg-stats-label">Đang trong danh sách chờ</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="gg-stats-item">
+                <div class="gg-stats-number"><?= (int)($stats['blood_donations_count'] ?? 0) ?></div>
+                <div class="gg-stats-label">Lần hiến máu ghi nhận</div>
             </div>
         </div>
     </div>
@@ -74,12 +77,7 @@ $badge = $stats['badge'];
         </li>
         <li class="nav-item">
             <button class="nav-link <?= $activeTab === 'attendance' ? 'active' : '' ?>" data-bs-toggle="pill" data-bs-target="#v-attendance" type="button">
-                Nhật ký điểm danh
-            </button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link <?= $activeTab === 'certificates' ? 'active' : '' ?>" data-bs-toggle="pill" data-bs-target="#v-certificates" type="button">
-                Chứng nhận (<?= count($certificates) ?>)
+                Lịch sử điểm danh
             </button>
         </li>
         <li class="nav-item">
@@ -119,7 +117,10 @@ $badge = $stats['badge'];
                                                 <a href="/events/<?= (int)$up['event_id'] ?>" class="text-dark text-decoration-none"><?= e($up['event_title']) ?></a>
                                             </h3>
                                             <div class="small text-muted">
-                                                Thời gian: <?= format_datetime($up['start_time']) ?> &bull; Địa điểm: <?= e($up['location']) ?>
+                                                Đơn vị: <strong><?= e($up['organization_name']) ?></strong> &bull; Thời gian: <?= format_datetime($up['start_time']) ?>
+                                            </div>
+                                            <div class="small text-muted">
+                                                Địa điểm: <?= e($up['location']) ?>
                                             </div>
                                             <?php if (!empty($up['time_slot'])): ?>
                                                 <div class="small text-danger fw-medium mt-1">
@@ -130,7 +131,7 @@ $badge = $stats['badge'];
                                         <?php if ($up['status'] === 'Confirmed'): ?>
                                             <div class="text-center bg-white p-2 rounded border flex-shrink-0">
                                                 <img src="/registrations/<?= (int)$up['id'] ?>/qr.svg" alt="Mã QR Điểm danh" width="104" height="104">
-                                                <div class="text-muted mt-1" style="font-size:0.7rem;">Xuất trình tại bàn BTC</div>
+                                                <div class="text-muted mt-1" style="font-size:0.7rem;">Xuất trình để điểm danh có mặt</div>
                                             </div>
                                         <?php else: ?>
                                             <span class="gg-badge badge-info">Thứ tự chờ #<?= (int)$up['waitlist_position'] ?></span>
@@ -142,18 +143,21 @@ $badge = $stats['badge'];
                     </div>
                 </div>
 
-                <!-- Biểu đồ giờ tình nguyện theo tháng -->
+                <!-- Biểu đồ số hoạt động đã tham gia theo tháng -->
                 <div class="col-lg-5">
                     <div class="gg-card p-4 h-100">
-                        <h2 class="h4 mb-3">Thống kê giờ tình nguyện theo tháng</h2>
-                        <canvas id="volunteerHoursChart" height="210"></canvas>
+                        <h2 class="h4 mb-3">Thống kê hoạt động đã tham gia theo tháng</h2>
+                        <canvas id="volunteerEventsChart" height="210"></canvas>
                         <div class="mt-3 p-3 border small" style="background-color:#F7F9F7;border-radius:6px;">
                             <div class="d-flex justify-content-between mb-1">
-                                <span class="fw-semibold text-dark">Mức ghi nhận: <?= e($badge['name']) ?></span>
-                                <span class="fw-bold" style="color:#15803D;"><?= number_format((float)$stats['total_hours'], 1) ?> / <?= (int)$badge['next'] ?> giờ</span>
+                                <span class="fw-semibold text-dark">Mức gắn kết: <?= e($badge['name']) ?></span>
+                                <span class="fw-bold" style="color:#15803D;"><?= (int)$stats['attended_events'] ?> / <?= (int)$badge['next'] ?> sự kiện</span>
                             </div>
                             <div class="gg-progress">
-                                <div class="gg-progress-bar" style="width: <?= min(100, round(((float)$stats['total_hours'] / max(1, (int)$badge['next'])) * 100)) ?>%;"></div>
+                                <div class="gg-progress-bar" style="width: <?= min(100, round(((int)$stats['attended_events'] / max(1, (int)$badge['next'])) * 100)) ?>%;"></div>
+                            </div>
+                            <div class="text-muted mt-2" style="font-size:0.76rem;line-height:1.5;">
+                                <strong>Lưu ý:</strong> Giấy chứng nhận hoặc xác nhận tham gia (nếu có) sẽ do từng <strong>Đơn vị tổ chức</strong> tự xét và cấp riêng theo quy định của sự kiện.
                             </div>
                         </div>
                     </div>
@@ -175,7 +179,7 @@ $badge = $stats['badge'];
                                 <th>Chương trình &amp; Đơn vị tổ chức</th>
                                 <th>Thời gian bắt đầu</th>
                                 <th>Trạng thái</th>
-                                <th>Giờ được duyệt</th>
+                                <th>Điểm danh</th>
                                 <th class="text-end">Thao tác</th>
                             </tr>
                         </thead>
@@ -190,14 +194,17 @@ $badge = $stats['badge'];
                                     <td><?= format_datetime($r['start_time']) ?></td>
                                     <td><?= status_badge_registration($r['status']) ?></td>
                                     <td>
-                                        <?php if ($r['hours_status'] === 'Approved'): ?>
-                                            <span class="fw-semibold" style="color:#15803D;"><?= number_format((float)$r['approved_hours'], 1) ?> giờ</span>
+                                        <?php if (!empty($r['attended_at'])): ?>
+                                            <span class="text-success fw-medium">Có mặt (<?= format_datetime($r['attended_at']) ?>)</span>
+                                        <?php elseif ($r['status'] === 'Absent'): ?>
+                                            <span class="text-danger">Vắng mặt</span>
                                         <?php else: ?>
-                                            <span class="text-muted">—</span>
+                                            <span class="text-muted">Chưa điểm danh</span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end">
-                                        <?php if (in_array($r['status'], ['Confirmed', 'Waitlisted', 'Pending'], true)): ?>
+                                        <?php $regEventEnded = is_event_ended(['status' => $r['event_status'] ?? '', 'end_time' => $r['end_time'] ?? '']); ?>
+                                        <?php if (!$regEventEnded && in_array($r['status'], ['Confirmed', 'Waitlisted', 'Pending'], true)): ?>
                                             <form action="/registrations/<?= (int)$r['id'] ?>/cancel" method="POST" class="d-inline"
                                                   data-confirm="Bạn có chắc chắn muốn hủy đăng ký hoạt động này?">
                                                 <?= csrf_field() ?>
@@ -214,11 +221,12 @@ $badge = $stats['badge'];
             </div>
         </div>
 
-        <!-- TAB 3: NHẬT KÝ ĐIỂM DANH -->
+        <!-- TAB 3: LỊCH SỬ ĐIỂM DANH -->
         <div class="tab-pane fade <?= $activeTab === 'attendance' ? 'show active' : '' ?>" id="v-attendance">
             <div class="gg-card overflow-hidden">
-                <div class="p-3 border-bottom" style="background-color:#F7F9F7;">
-                    <h2 class="h4 mb-0">Nhật ký quét mã Check-in &amp; Check-out</h2>
+                <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color:#F7F9F7;">
+                    <h2 class="h4 mb-0">Lịch sử điểm danh tham gia sự kiện</h2>
+                    <span class="small text-muted">Chứng nhận (nếu có) do Đơn vị tổ chức cấp trực tiếp theo quy chế riêng</span>
                 </div>
                 <?php if (empty($attendanceHistory)): ?>
                     <div class="gg-empty-state border-0">Chưa có bản ghi điểm danh nào.</div>
@@ -227,26 +235,30 @@ $badge = $stats['badge'];
                         <table class="table gg-table align-middle small mb-0">
                             <thead>
                                 <tr>
-                                    <th>Hoạt động</th>
-                                    <th>Giờ Check-in</th>
-                                    <th>Giờ Check-out</th>
+                                    <th>Hoạt động &amp; Đơn vị</th>
+                                    <th>Thời điểm điểm danh</th>
                                     <th>Hình thức</th>
-                                    <th>Thời lượng ghi nhận</th>
-                                    <th>Trạng thái duyệt</th>
+                                    <th>Ghi nhận</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($attendanceHistory as $att): ?>
                                     <tr>
-                                        <td class="fw-semibold text-dark"><?= e($att['event_title']) ?></td>
-                                        <td><?= format_datetime($att['check_in_time']) ?></td>
-                                        <td><?= format_datetime($att['check_out_time']) ?></td>
-                                        <td><span class="gg-badge badge-neutral"><?= e($att['check_in_method']) ?></span></td>
-                                        <td><?= number_format((float)$att['calculated_hours'], 2) ?> giờ</td>
                                         <td>
-                                            <span class="gg-badge <?= ($att['hours_status'] ?? '') === 'Approved' ? 'badge-success' : 'badge-warning' ?>">
-                                                <?= ($att['hours_status'] ?? '') === 'Approved' ? 'Đã phê duyệt' : 'Đang đối soát' ?>
+                                            <div class="fw-semibold text-dark"><?= e($att['event_title']) ?></div>
+                                            <div class="text-muted"><?= e($att['organization_name']) ?></div>
+                                        </td>
+                                        <td><?= format_datetime($att['attended_at']) ?></td>
+                                        <td>
+                                            <span class="gg-badge badge-neutral">
+                                                <?= ($att['attendance_method'] ?? '') === 'Manual' ? 'Thủ công' : 'Quét QR' ?>
                                             </span>
+                                        </td>
+                                        <td>
+                                            <span class="gg-badge badge-success">Đã có mặt</span>
+                                            <?php if ((int)($att['is_blood_donation'] ?? 0) === 1 && ($att['blood_status'] ?? '') === 'Completed'): ?>
+                                                <span class="gg-badge badge-danger ms-1">Hiến máu <?= (int)($att['donation_volume_ml'] ?: 350) ?>ml</span>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -257,46 +269,7 @@ $badge = $stats['badge'];
             </div>
         </div>
 
-        <!-- TAB 4: CHỨNG NHẬN PDF -->
-        <div class="tab-pane fade <?= $activeTab === 'certificates' ? 'show active' : '' ?>" id="v-certificates">
-            <div class="gg-card p-4">
-                <h2 class="h4 mb-3">Chứng nhận giờ tình nguyện đã được cấp</h2>
-                <?php if (empty($certificates)): ?>
-                    <div class="gg-empty-state">Bạn chưa có chứng nhận nào. Chứng nhận điện tử sẽ được tạo tự động ngay sau khi Ban tổ chức phê duyệt giờ tham gia.</div>
-                <?php else: ?>
-                    <div class="row g-3">
-                        <?php foreach ($certificates as $cert): ?>
-                            <div class="col-md-6">
-                                <div class="p-3 border d-flex flex-column h-100" style="background-color:#F7F9F7;border-radius:6px;">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <code class="fw-bold" style="color:#15803D;"><?= e($cert['certificate_code']) ?></code>
-                                        <span class="gg-badge <?= $cert['status'] === 'Valid' ? 'badge-success' : 'badge-danger' ?>">
-                                            <?= $cert['status'] === 'Valid' ? 'Hợp lệ' : 'Đã thu hồi' ?>
-                                        </span>
-                                    </div>
-                                    <h3 class="h5 mb-1"><?= e($cert['event_title']) ?></h3>
-                                    <div class="small text-muted mb-2">Đơn vị xác nhận: <?= e($cert['organization_name']) ?></div>
-                                    <div class="small mb-3">
-                                        Thời lượng công nhận: <strong><?= number_format((float)$cert['verified_hours'], 1) ?> giờ</strong>
-                                        &bull; Ngày cấp: <?= format_date($cert['issued_date']) ?>
-                                    </div>
-                                    <div class="mt-auto d-flex gap-2">
-                                        <a href="/certificate/download/<?= urlencode($cert['verification_code']) ?>" class="btn btn-gg-primary btn-sm">
-                                            Tải bản PDF
-                                        </a>
-                                        <a href="/certificate/verify/<?= urlencode($cert['verification_code']) ?>" class="btn btn-gg-outline btn-sm">
-                                            Xem trang xác thực
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <!-- TAB 5: THÔNG BÁO -->
+        <!-- TAB 4: THÔNG BÁO -->
         <div class="tab-pane fade <?= $activeTab === 'notifications' ? 'show active' : '' ?>" id="v-notifications">
             <div class="gg-card p-4">
                 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -325,7 +298,7 @@ $badge = $stats['badge'];
             </div>
         </div>
 
-        <!-- TAB 6: CẬP NHẬT HỒ SƠ & MẬT KHẨU -->
+        <!-- TAB 5: CẬP NHẬT HỒ SƠ & MẬT KHẨU -->
         <div class="tab-pane fade <?= $activeTab === 'profile' ? 'show active' : '' ?>" id="v-profile">
             <div class="row g-4">
                 <div class="col-lg-7">
@@ -403,18 +376,18 @@ $badge = $stats['badge'];
     </div>
 </div>
 
-<!-- Chart.js for Monthly Hours -->
+<!-- Chart.js for Monthly Attended Events -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const ctx = document.getElementById('volunteerHoursChart');
+    const ctx = document.getElementById('volunteerEventsChart');
     if (ctx && typeof Chart !== 'undefined') {
         new Chart(ctx, {
             type: 'bar',
             data: {
                 labels: <?= json_encode($stats['chart_labels'], JSON_UNESCAPED_UNICODE) ?>,
                 datasets: [{
-                    label: 'Số giờ tình nguyện đã xác nhận',
+                    label: 'Số hoạt động đã tham gia',
                     data: <?= json_encode($stats['chart_values']) ?>,
                     backgroundColor: '#15803D',
                     borderRadius: 4
@@ -423,7 +396,7 @@ document.addEventListener('DOMContentLoaded', function() {
             options: {
                 responsive: true,
                 plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true } }
+                scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
             }
         });
     }

@@ -90,8 +90,8 @@
                         <button type="button" class="gio-ai-suggestion-item" data-question="Tôi có thể xem lịch sử hoạt động tình nguyện ở đâu?">
                             Tôi có thể xem lịch sử hoạt động tình nguyện ở đâu?
                         </button>
-                        <button type="button" class="gio-ai-suggestion-item" data-question="Làm thế nào để nhận giấy chứng nhận?">
-                            Làm thế nào để nhận giấy chứng nhận?
+                        <button type="button" class="gio-ai-suggestion-item" data-question="Quy định về giấy chứng nhận khi tham gia sự kiện như thế nào?">
+                            Quy định về giấy chứng nhận khi tham gia như thế nào?
                         </button>
                         <button type="button" class="gio-ai-suggestion-item" data-question="Hiện tại có những chương trình tình nguyện nào?">
                             Hiện tại có những chương trình tình nguyện nào?

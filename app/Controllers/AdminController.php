@@ -7,15 +7,12 @@ use App\Core\Controller;
 use App\Core\Database;
 use App\Core\Session;
 use App\Middleware\AuthMiddleware;
-use App\Models\Attendance;
 use App\Models\AuditLog;
-use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\Notification;
 use App\Models\Organization;
 use App\Models\Review;
 use App\Models\User;
-use App\Services\AttendanceService;
 use App\Services\EventService;
 use App\Services\StatisticsService;
 
@@ -24,13 +21,10 @@ class AdminController extends Controller
     private User $userModel;
     private Organization $orgModel;
     private Event $eventModel;
-    private Attendance $attendanceModel;
-    private Certificate $certModel;
     private Review $reviewModel;
     private AuditLog $auditModel;
     private Notification $notificationModel;
     private EventService $eventService;
-    private AttendanceService $attendanceService;
     private StatisticsService $statsService;
 
     public function __construct()
@@ -38,13 +32,10 @@ class AdminController extends Controller
         $this->userModel = new User();
         $this->orgModel = new Organization();
         $this->eventModel = new Event();
-        $this->attendanceModel = new Attendance();
-        $this->certModel = new Certificate();
         $this->reviewModel = new Review();
         $this->auditModel = new AuditLog();
         $this->notificationModel = new Notification();
         $this->eventService = new EventService();
-        $this->attendanceService = new AttendanceService();
         $this->statsService = new StatisticsService();
     }
 
@@ -57,8 +48,6 @@ class AdminController extends Controller
         $organizations = $this->orgModel->getAll($_GET['q_org'] ?? '');
         $events = $this->eventModel->getAllForAdmin($_GET['event_status'] ?? '', $_GET['q_event'] ?? '');
         $categories = $this->eventModel->getCategories();
-        $volunteerHours = $this->attendanceModel->getAllVolunteerHoursForAdmin();
-        $certificates = $this->certModel->getAllForAdmin();
         $reviews = $this->reviewModel->getAllReviewsForAdmin();
         $reports = $this->reviewModel->getAllReportsForAdmin();
         $auditLogs = $this->auditModel->getRecentLogs(60);
@@ -71,8 +60,6 @@ class AdminController extends Controller
             'organizations' => $organizations,
             'events' => $events,
             'categories' => $categories,
-            'volunteerHours' => $volunteerHours,
-            'certificates' => $certificates,
             'reviews' => $reviews,
             'reports' => $reports,
             'auditLogs' => $auditLogs,
@@ -169,39 +156,6 @@ class AdminController extends Controller
             Session::setFlash('success', 'Đã thêm danh mục hoạt động "' . $name . '".');
         }
         $this->redirect('/admin/dashboard?tab=categories');
-    }
-
-    public function adjustHours(): void
-    {
-        $admin = AuthMiddleware::requireRoles(['admin']);
-        try {
-            $vhId = (int)($_POST['volunteer_hour_id'] ?? 0);
-            $hours = (float)($_POST['hours'] ?? 0);
-            $reason = trim((string)($_POST['adjustment_reason'] ?? 'Admin điều chỉnh giờ tình nguyện'));
-            if ($reason === '') {
-                throw new \InvalidArgumentException('Admin bắt buộc phải nhập lý do khi điều chỉnh giờ tình nguyện.');
-            }
-            $this->attendanceService->confirmOrAdjustHours($admin, $vhId, $hours, $reason);
-            Session::setFlash('success', 'Đã cập nhật & phê duyệt giờ tình nguyện #' . $vhId . '.');
-        } catch (\Throwable $e) {
-            Session::setFlash('error', $e->getMessage());
-        }
-        $this->redirect('/admin/dashboard?tab=hours');
-    }
-
-    public function toggleCertificateStatus(string $id): void
-    {
-        $admin = AuthMiddleware::requireRoles(['admin']);
-        $certId = (int)$id;
-        $cert = $this->certModel->findById($certId);
-        if ($cert) {
-            $newStatus = ($cert['status'] === 'Valid') ? 'Revoked' : 'Valid';
-            $reason = trim((string)($_POST['revoked_reason'] ?? 'Thu hồi theo quyết định kiểm tra của Quản trị viên'));
-            $this->certModel->updateStatus($certId, $newStatus, $newStatus === 'Revoked' ? $reason : null);
-            $this->auditModel->log((int)$admin['id'], 'ADMIN_CERT_STATUS', 'Certificate', $certId, ['status' => $cert['status']], ['status' => $newStatus, 'reason' => $reason]);
-            Session::setFlash('success', 'Đã cập nhật trạng thái chứng nhận [' . $cert['certificate_code'] . '] sang ' . $newStatus . '.');
-        }
-        $this->redirect('/admin/dashboard?tab=certificates');
     }
 
     public function moderateReview(string $id): void

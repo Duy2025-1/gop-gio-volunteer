@@ -52,8 +52,8 @@ $charts = $adminData['charts'];
         </div>
         <div class="col-6 col-md-3">
             <div class="gg-stat-card">
-                <div class="small text-muted">Giờ tình nguyện đã duyệt</div>
-                <div class="gg-stat-value mt-1" style="color:#15803D;"><?= number_format((float)$kpis['total_hours'], 1) ?> giờ</div>
+                <div class="small text-muted">Lượt điểm danh có mặt</div>
+                <div class="gg-stat-value mt-1" style="color:#15803D;"><?= (int)($kpis['total_attended'] ?? 0) ?></div>
             </div>
         </div>
         <div class="col-6 col-md-3">
@@ -98,16 +98,6 @@ $charts = $adminData['charts'];
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $activeTab === 'hours' ? 'active' : '' ?>" data-bs-toggle="pill" data-bs-target="#adm-hours" type="button">
-                Đối soát giờ TNV
-            </button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link <?= $activeTab === 'certificates' ? 'active' : '' ?>" data-bs-toggle="pill" data-bs-target="#adm-certs" type="button">
-                Chứng nhận
-            </button>
-        </li>
-        <li class="nav-item">
             <button class="nav-link <?= in_array($activeTab, ['reviews', 'reports'], true) ? 'active' : '' ?>" data-bs-toggle="pill" data-bs-target="#adm-reviews" type="button">
                 Phản ánh &amp; Đánh giá
             </button>
@@ -142,8 +132,8 @@ $charts = $adminData['charts'];
                 </div>
                 <div class="col-lg-4">
                     <div class="gg-card p-3 h-100">
-                        <h3 class="h5 mb-3">Giờ tình nguyện theo tháng</h3>
-                        <canvas id="admHoursChart" height="200"></canvas>
+                        <h3 class="h5 mb-3">Lượt điểm danh theo tháng</h3>
+                        <canvas id="admAttendedChart" height="200"></canvas>
                     </div>
                 </div>
             </div>
@@ -157,11 +147,11 @@ $charts = $adminData['charts'];
                 </div>
                 <div class="col-lg-4">
                     <div class="gg-card p-3 h-100">
-                        <h3 class="h5 mb-3">Tình nguyện viên có số giờ cao nhất</h3>
+                        <h3 class="h5 mb-3">Tình nguyện viên tham gia nhiều nhất</h3>
                         <?php foreach ($adminData['top_volunteers'] as $idx => $v): ?>
                             <div class="d-flex justify-content-between align-items-center py-2 border-bottom small">
                                 <span><strong>#<?= $idx + 1 ?></strong> <?= e($v['full_name']) ?></span>
-                                <span class="gg-badge badge-neutral"><?= number_format((float)$v['confirmed_hours'], 1) ?> giờ</span>
+                                <span class="gg-badge badge-neutral"><?= (int)$v['events_attended'] ?> sự kiện</span>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -172,7 +162,7 @@ $charts = $adminData['charts'];
                         <?php foreach ($adminData['top_organizations'] as $idx => $o): ?>
                             <div class="d-flex justify-content-between align-items-center py-2 border-bottom small">
                                 <span><strong>#<?= $idx + 1 ?></strong> <?= e($o['name']) ?></span>
-                                <span class="gg-badge badge-neutral"><?= (int)$o['total_events'] ?> CT / <?= number_format((float)$o['total_hours'], 1) ?> giờ</span>
+                                <span class="gg-badge badge-neutral"><?= (int)$o['total_events'] ?> CT / <?= (int)($o['total_attended'] ?? 0) ?> lượt</span>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -208,7 +198,7 @@ $charts = $adminData['charts'];
                                     </td>
                                     <td><?= e($ev['category_name']) ?></td>
                                     <td><?= format_datetime($ev['start_time']) ?></td>
-                                    <td><?= status_badge_Event($ev['status']) ?></td>
+                                    <td><?= status_badge_Event($ev['status'], $ev) ?></td>
                                     <td class="text-end">
                                         <form action="/admin/events/<?= (int)$ev['id'] ?>/review" method="POST" class="d-inline-flex gap-1 align-items-center">
                                             <?= csrf_field() ?>
@@ -392,99 +382,7 @@ $charts = $adminData['charts'];
             </div>
         </div>
 
-        <!-- TAB 6: ĐỐI SOÁT & ĐIỀU CHỈNH GIỜ TÌNH NGUYỆN -->
-        <div class="tab-pane fade <?= $activeTab === 'hours' ? 'show active' : '' ?>" id="adm-hours">
-            <div class="gg-card overflow-hidden">
-                <div class="p-3 border-bottom" style="background-color:#F7F9F7;">
-                    <h2 class="h4 mb-0">Đối soát &amp; điều chỉnh giờ tình nguyện (Ghi nhận vào Nhật ký hệ thống)</h2>
-                </div>
-                <div class="table-responsive">
-                    <table class="table gg-table align-middle small mb-0">
-                        <thead>
-                            <tr>
-                                <th>Tình nguyện viên</th>
-                                <th>Chương trình</th>
-                                <th>Thời gian vào / ra</th>
-                                <th>Giờ hiện tại</th>
-                                <th>Trạng thái</th>
-                                <th class="text-end">Điều chỉnh giờ (kèm lý do)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($volunteerHours as $vh): ?>
-                                <tr>
-                                    <td class="fw-semibold text-dark"><?= e($vh['volunteer_name']) ?></td>
-                                    <td><?= e($vh['event_title']) ?></td>
-                                    <td><?= format_datetime($vh['check_in_time']) ?> &rarr; <?= format_datetime($vh['check_out_time']) ?></td>
-                                    <td class="fw-bold" style="color:#15803D;"><?= number_format((float)$vh['hours'], 2) ?> giờ</td>
-                                    <td><span class="gg-badge badge-success"><?= e($vh['status']) ?></span></td>
-                                    <td class="text-end">
-                                        <form action="/admin/hours/adjust" method="POST" class="d-inline-flex gap-1">
-                                            <?= csrf_field() ?>
-                                            <input type="hidden" name="volunteer_hour_id" value="<?= (int)$vh['id'] ?>">
-                                            <input type="number" step="0.5" min="0" name="hours" value="<?= (float)$vh['hours'] ?>" class="form-control form-control-sm" style="width:72px;">
-                                            <input type="text" name="adjustment_reason" class="form-control form-control-sm" style="width:165px;" placeholder="Lý do điều chỉnh..." required>
-                                            <button type="submit" class="btn btn-gg-primary btn-sm">Cập nhật</button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <!-- TAB 7: QUẢN LÝ CHỨNG NHẬN -->
-        <div class="tab-pane fade <?= $activeTab === 'certificates' ? 'show active' : '' ?>" id="adm-certs">
-            <div class="gg-card overflow-hidden">
-                <div class="p-3 border-bottom" style="background-color:#F7F9F7;">
-                    <h2 class="h4 mb-0">Danh sách chứng nhận đã cấp</h2>
-                </div>
-                <div class="table-responsive">
-                    <table class="table gg-table align-middle small mb-0">
-                        <thead>
-                            <tr>
-                                <th>Số hiệu chứng nhận</th>
-                                <th>Người được cấp</th>
-                                <th>Chương trình</th>
-                                <th>Thời lượng</th>
-                                <th>Trạng thái</th>
-                                <th class="text-end">Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($certificates as $c): ?>
-                                <tr>
-                                    <td><code><?= e($c['certificate_code']) ?></code></td>
-                                    <td class="fw-semibold text-dark"><?= e($c['recipient_name']) ?></td>
-                                    <td><?= e($c['event_title']) ?></td>
-                                    <td><?= number_format((float)$c['verified_hours'], 1) ?> giờ</td>
-                                    <td>
-                                        <span class="gg-badge <?= $c['status'] === 'Valid' ? 'badge-success' : 'badge-danger' ?>">
-                                            <?= $c['status'] === 'Valid' ? 'Hợp lệ' : 'Đã thu hồi' ?>
-                                        </span>
-                                    </td>
-                                    <td class="text-end">
-                                        <a href="/certificate/verify/<?= urlencode($c['verification_code']) ?>" class="btn btn-gg-ghost btn-sm py-1 px-2">Tra cứu</a>
-                                        <form action="/admin/certificates/<?= (int)$c['id'] ?>/toggle-status" method="POST" class="d-inline"
-                                              data-confirm="Xác nhận thay đổi trạng thái hiệu lực của chứng nhận này?">
-                                            <?= csrf_field() ?>
-                                            <input type="hidden" name="revoked_reason" value="Thu hồi để đối soát lại bảng điểm danh">
-                                            <button type="submit" class="btn <?= $c['status'] === 'Valid' ? 'btn-outline-danger' : 'btn-outline-success' ?> btn-sm py-1 px-2">
-                                                <?= $c['status'] === 'Valid' ? 'Thu hồi' : 'Khôi phục' ?>
-                                            </button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <!-- TAB 8: PHẢN ÁNH & ĐÁNH GIÁ -->
+        <!-- TAB 6: PHẢN ÁNH & ĐÁNH GIÁ -->
         <div class="tab-pane fade <?= in_array($activeTab, ['reviews', 'reports'], true) ? 'show active' : '' ?>" id="adm-reviews">
             <div class="gg-card overflow-hidden mb-4">
                 <div class="p-3 border-bottom" style="background-color:#F7F9F7;">
@@ -675,13 +573,13 @@ document.addEventListener('DOMContentLoaded', function() {
         options: { plugins: { legend: { display: false } } }
     });
 
-    new Chart(document.getElementById('admHoursChart'), {
+    new Chart(document.getElementById('admAttendedChart'), {
         type: 'bar',
         data: {
             labels: monthLabels,
-            datasets: [{ label: 'Giờ tình nguyện', data: <?= json_encode($charts['hours_by_month']) ?>, backgroundColor: '#1E293B', borderRadius: 4 }]
+            datasets: [{ label: 'Lượt điểm danh có mặt', data: <?= json_encode($charts['attended_by_month']) ?>, backgroundColor: '#1E293B', borderRadius: 4 }]
         },
-        options: { plugins: { legend: { display: false } } }
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
     });
 
     const catData = <?= json_encode($charts['categories'], JSON_UNESCAPED_UNICODE) ?>;

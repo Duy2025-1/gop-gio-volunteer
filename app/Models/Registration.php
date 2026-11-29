@@ -11,11 +11,16 @@ class Registration extends BaseModel
             "SELECT r.*,
                     u.full_name AS volunteer_name, u.email AS volunteer_email, u.phone AS volunteer_phone, u.avatar AS volunteer_avatar,
                     e.title AS event_title, e.start_time, e.end_time, e.location, e.max_hours, e.organization_id, e.status AS event_status,
-                    o.name AS organization_name
+                    c.is_blood_donation,
+                    o.name AS organization_name,
+                    bda.id AS blood_appointment_id, bda.status AS blood_status,
+                    bda.donation_volume_ml, bda.medical_unit_name, bda.appointment_code
              FROM registrations r
              INNER JOIN users u ON u.id = r.user_id
              INNER JOIN events e ON e.id = r.event_id
+             INNER JOIN event_categories c ON c.id = e.category_id
              INNER JOIN organizations o ON o.id = e.organization_id
+             LEFT JOIN blood_donation_appointments bda ON bda.registration_id = r.id
              WHERE r.id = :id",
             ['id' => $id]
         );
@@ -39,11 +44,16 @@ class Registration extends BaseModel
             "SELECT r.*,
                     u.full_name AS volunteer_name, u.email AS volunteer_email, u.phone AS volunteer_phone,
                     e.title AS event_title, e.start_time, e.end_time, e.max_hours, e.organization_id, e.status AS event_status,
-                    o.name AS organization_name
+                    c.is_blood_donation,
+                    o.name AS organization_name,
+                    bda.id AS blood_appointment_id, bda.status AS blood_status,
+                    bda.donation_volume_ml, bda.medical_unit_name, bda.appointment_code
              FROM registrations r
              INNER JOIN users u ON u.id = r.user_id
              INNER JOIN events e ON e.id = r.event_id
+             INNER JOIN event_categories c ON c.id = e.category_id
              INNER JOIN organizations o ON o.id = e.organization_id
+             LEFT JOIN blood_donation_appointments bda ON bda.registration_id = r.id
              WHERE r.qr_token = :token OR r.qr_token_hash = :thash",
             ['token' => trim($qrToken), 'thash' => $tokenHash]
         );
@@ -54,22 +64,18 @@ class Registration extends BaseModel
         return $this->fetchAll(
             "SELECT r.*,
                     e.title AS event_title, e.slug AS event_slug, e.cover_image, e.start_time, e.end_time,
-                    e.location, e.max_hours, e.status AS event_status,
+                    e.location, e.status AS event_status,
                     c.name AS category_name, c.is_blood_donation,
                     o.name AS organization_name,
-                    a.check_in_time, a.check_out_time, a.calculated_hours, a.status AS attendance_status,
-                    vh.hours AS approved_hours, vh.status AS hours_status,
-                    cert.certificate_code, cert.verification_code,
+                    a.check_in_time AS attended_at, a.check_in_method AS attendance_method, a.status AS attendance_status,
                     w.position_number AS waitlist_position,
-                    bda.appointment_code, bda.time_slot, bda.status AS blood_appointment_status,
+                    bda.appointment_code, bda.time_slot, bda.status AS blood_appointment_status, bda.donation_volume_ml,
                     (SELECT COUNT(*) FROM reviews rv WHERE rv.registration_id = r.id) AS has_review
              FROM registrations r
              INNER JOIN events e ON e.id = r.event_id
              INNER JOIN event_categories c ON c.id = e.category_id
              INNER JOIN organizations o ON o.id = e.organization_id
              LEFT JOIN attendance a ON a.registration_id = r.id
-             LEFT JOIN volunteer_hours vh ON vh.registration_id = r.id
-             LEFT JOIN certificates cert ON cert.registration_id = r.id AND cert.status = 'Valid'
              LEFT JOIN waitlist w ON w.registration_id = r.id AND w.status = 'Waiting'
              LEFT JOIN blood_donation_appointments bda ON bda.registration_id = r.id
              WHERE r.user_id = :uid
@@ -84,18 +90,14 @@ class Registration extends BaseModel
             "SELECT r.*,
                     u.full_name AS volunteer_name, u.email AS volunteer_email, u.phone AS volunteer_phone,
                     u.avatar AS volunteer_avatar, u.blood_type,
-                    a.id AS attendance_id, a.check_in_time, a.check_out_time, a.check_in_method, a.check_out_method,
-                    a.calculated_hours, a.status AS attendance_status,
-                    vh.id AS volunteer_hour_id, vh.hours AS verified_hours, vh.status AS hours_status,
-                    cert.id AS certificate_id, cert.certificate_code, cert.verification_code,
+                    a.id AS attendance_id, a.check_in_time AS attended_at, a.check_in_method AS attendance_method,
+                    a.status AS attendance_status, a.notes AS attendance_notes,
                     w.position_number AS waitlist_position,
                     bda.id AS blood_appointment_id, bda.appointment_code, bda.time_slot, bda.blood_group_declared,
                     bda.donation_volume_ml, bda.status AS blood_status, bda.medical_staff_confirmed_by
              FROM registrations r
              INNER JOIN users u ON u.id = r.user_id
              LEFT JOIN attendance a ON a.registration_id = r.id
-             LEFT JOIN volunteer_hours vh ON vh.registration_id = r.id
-             LEFT JOIN certificates cert ON cert.registration_id = r.id
              LEFT JOIN waitlist w ON w.registration_id = r.id AND w.status = 'Waiting'
              LEFT JOIN blood_donation_appointments bda ON bda.registration_id = r.id
              WHERE r.event_id = :eid
@@ -104,7 +106,8 @@ class Registration extends BaseModel
                 WHEN 'Confirmed' THEN 2
                 WHEN 'Waitlisted' THEN 3
                 WHEN 'Pending' THEN 4
-                ELSE 5
+                WHEN 'Absent' THEN 5
+                ELSE 6
              END ASC, r.id ASC",
             ['eid' => $eventId]
         );
@@ -120,6 +123,19 @@ class Registration extends BaseModel
              WHERE bda.event_id = :eid
              ORDER BY bda.time_slot ASC, bda.id ASC",
             ['eid' => $eventId]
+        );
+    }
+
+    public function findBloodAppointmentById(int $appointmentId): ?array
+    {
+        return $this->fetchOne(
+            "SELECT bda.*, e.organization_id, e.max_hours, e.title AS event_title,
+                    u.full_name AS volunteer_name
+             FROM blood_donation_appointments bda
+             INNER JOIN events e ON e.id = bda.event_id
+             INNER JOIN users u ON u.id = bda.user_id
+             WHERE bda.id = :id",
+            ['id' => $appointmentId]
         );
     }
 

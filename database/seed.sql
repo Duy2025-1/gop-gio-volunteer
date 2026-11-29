@@ -97,8 +97,8 @@ INSERT INTO `events` (
     'Trung tâm Hiến Máu Nhân Đạo, 106 Thiên Phước, Quận Tân Bình, TP.HCM', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=106+Thien+Phuoc+Tan+Binh+TPHCM',
     60, 4, 5.00,
-    'Cấp giấy chứng nhận hiến máu tình nguyện hoặc chứng nhận 5.0 giờ hoạt động tình nguyện, hỗ trợ suất ăn nhẹ tại điểm.',
-    'Mang theo CCCD hoặc ứng dụng VNeID định danh mức 2. Có mặt trước khung giờ đã chọn 15 phút để thực hiện Check-in QR.',
+    'Đơn vị y tế trực tiếp cấp giấy chứng nhận hiến máu theo quy định và hỗ trợ suất ăn nhẹ tại điểm.',
+    'Mang theo CCCD hoặc ứng dụng VNeID định danh mức 2. Có mặt trước khung giờ đã chọn 15 phút để xuất trình mã QR điểm danh.',
     'Bệnh viện Truyền máu Huyết học TP.HCM', 350,
     'Đêm trước ngày hiến máu ngủ đủ tối thiểu 6 giờ, không sử dụng rượu bia, ăn sáng nhẹ ít chất béo và uống đủ nước trước khi đến điểm tiếp nhận.',
     'BS. Thanh Thảo - 0923456789',
@@ -115,7 +115,7 @@ INSERT INTO `events` (
     'Công viên bờ kênh Nhiêu Lộc (Đoạn Cầu Công Lý), Quận 3, TP.HCM', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=Cau+Cong+Ly+Quan+3+TPHCM',
     50, 3, 4.50,
-    'Cung cấp đầy đủ găng tay bảo hộ chống cắt, ủng cao su, kẹp gắp rác, nước uống và chứng nhận 4.5 giờ tình nguyện.',
+    'Cung cấp đầy đủ găng tay bảo hộ chống cắt, ủng cao su, kẹp gắp rác, nước uống; đơn vị tự xét và cấp xác nhận tham gia theo quy chế riêng của Sài Gòn Xanh.',
     'Mặc trang phục gọn gàng, đi giày kín mũi, khuyến khích mang theo bình nước cá nhân.',
     NULL, NULL, NULL,
     'Lê Minh Tuấn - 0934567890',
@@ -132,8 +132,8 @@ INSERT INTO `events` (
     'Trường Tiểu học Thạnh An, Xã đảo Thạnh An, Huyện Cần Giờ, TP.HCM', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=Thanh+An+Can+Gio+TPHCM',
     40, 3, 8.00,
-    'Xe đưa đón khứ hồi từ Nhà Văn hóa Sinh viên ĐHQG, vé đò qua đảo, ăn trưa tập thể và chứng nhận 8.0 giờ tình nguyện.',
-    'Tập trung đúng 06:15 tại Nhà Văn hóa Sinh viên ĐHQG để điểm danh QR trước khi xe xuất phát.',
+    'Xe đưa đón khứ hồi từ Nhà Văn hóa Sinh viên ĐHQG, vé đò qua đảo, ăn trưa tập thể; CLB tự xét và cấp giấy xác nhận tham gia theo quy định riêng của CLB.',
+    'Tập trung đúng 06:15 tại Nhà Văn hóa Sinh viên ĐHQG để quét mã QR điểm danh có mặt trước khi xe xuất phát.',
     NULL, NULL, NULL,
     'Nguyễn Lê Hoàng - 0912345678',
     'Published', 1, 1, '2026-10-20 09:30:00'
@@ -149,7 +149,7 @@ INSERT INTO `events` (
     'Bếp Từ Thiện Hoa Sen, 24 Nguyễn Chí Thanh, Quận 10, TP.HCM', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=24+Nguyen+Chi+Thanh+Quan+10+TPHCM',
     35, 4, 6.00,
-    'Chứng nhận hoàn thành 6.0 giờ tình nguyện, hỗ trợ bữa sáng và bữa trưa tại bếp.',
+    'Hỗ trợ bữa sáng và bữa trưa tại bếp; CLB tự xét và cấp giấy xác nhận tham gia theo quy chế riêng.',
     'Đeo khẩu trang, tạp dề và bao tóc trong suốt quá trình sơ chế và đóng gói thức ăn.',
     NULL, NULL, NULL,
     'Nguyễn Lê Hoàng - 0912345678',
@@ -166,7 +166,7 @@ INSERT INTO `events` (
     'Khu Dự trữ Sinh quyển Rừng ngập mặn Cần Giờ, TP.HCM', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=Rung+Ngap+Man+Can+Gio',
     45, 4, 7.50,
-    'Xe đưa đón, ủng lội bùn, ăn trưa và chứng nhận 7.5 giờ tình nguyện.',
+    'Xe đưa đón, ủng lội bùn, ăn trưa; Sài Gòn Xanh tự xét và cấp xác nhận tham gia theo quy chế riêng.',
     'Chuẩn bị thêm một bộ quần áo dự phòng để thay sau khi hoàn thành trồng cây tại bãi bồi.',
     NULL, NULL, NULL,
     'Lê Minh Tuấn - 0934567890',
@@ -183,7 +183,7 @@ INSERT INTO `events` (
     'Hội trường Trần Chí Đáo, Nhà Điều hành ĐHQG TP.HCM, TP. Thủ Đức', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=Nha+Dieu+Hanh+DHQG+TPHCM',
     80, 2, 4.50,
-    'Giấy chứng nhận hiến máu tình nguyện, quà bồi dưỡng theo quy định y tế và xác nhận 4.5 giờ hoạt động xã hội.',
+    'Giấy chứng nhận hiến máu tình nguyện do đơn vị y tế cấp trực tiếp, quà bồi dưỡng theo quy định y tế.',
     'Đặt lịch khung giờ trước trên hệ thống để được ưu tiên khám sàng lọc nhanh.',
     'Trung tâm Hiến Máu Nhân Đạo TP.HCM', 500,
     'Ăn sáng đầy đủ, uống nhiều nước lọc, mang theo CCCD hoặc Thẻ sinh viên.',
@@ -201,7 +201,7 @@ INSERT INTO `events` (
     '153 Xô Viết Nghệ Tĩnh, Phường 17, Quận Bình Thạnh, TP.HCM', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=153+Xo+Viet+Nghe+Tinh+Binh+Thanh',
     2, 2, 3.50,
-    'Chứng nhận 3.5 giờ tình nguyện và tài liệu hướng dẫn kỹ năng hỗ trợ người cao tuổi.',
+    'Tài liệu hướng dẫn kỹ năng hỗ trợ người cao tuổi; CLB tự xét và cấp xác nhận tham gia theo quy định riêng.',
     'Giữ trật tự, giao tiếp nhẹ nhàng, lễ phép và tuân thủ quy định của trung tâm dưỡng lão.',
     NULL, NULL, NULL,
     'Nguyễn Lê Hoàng - 0912345678',
@@ -218,7 +218,7 @@ INSERT INTO `events` (
     'Nhà Văn hóa Thanh Niên, 04 Phạm Ngọc Thạch, Quận 1, TP.HCM', 'TP. Hồ Chí Minh',
     'https://maps.google.com/?q=Nha+Van+Hoa+Thanh+Nien+TPHCM',
     40, 0, 4.00,
-    'Chứng nhận hoàn thành buổi tập huấn sơ cấp cứu và 4.0 giờ tình nguyện.',
+    'Tài liệu thực hành sơ cấp cứu; đơn vị tự xét cấp giấy xác nhận hoàn thành buổi tập huấn theo quy chế riêng.',
     'Mặc trang phục thoải mái để thực hành thao tác trực tiếp trên mô hình.',
     NULL, NULL, NULL,
     'Lê Minh Tuấn - 0934567890',
@@ -351,9 +351,9 @@ INSERT INTO `certificates` (
 -- 15. SEED: notifications
 -- -----------------------------------------------------------------------------
 INSERT INTO `notifications` (`id`, `user_id`, `title`, `message`, `type`, `link_url`, `is_read`) VALUES
-(1, 5, 'Đã cấp chứng nhận tình nguyện', 'Chứng nhận 7.5 giờ từ chương trình Ngày hội trồng 1.000 cây đước bảo vệ rừng ngập mặn Cần Giờ đã sẵn sàng để tải xuống.', 'Certificate', '/certificate/verify/GGVERIFY20260005MINHANH5', 0),
+(1, 5, 'Đã điểm danh tham gia sự kiện', 'Ban tổ chức Sài Gòn Xanh đã xác nhận bạn có mặt tại chương trình Ngày hội trồng 1.000 cây đước bảo vệ rừng ngập mặn Cần Giờ.', 'Attendance', '/volunteer/dashboard', 0),
 (2, 5, 'Xác nhận đăng ký tham gia sự kiện', 'Bạn đã đăng ký tham gia Ngày hội hiến máu Giọt Hồng Sẻ Chia – Đợt tháng 11/2026. Mã QR điểm danh đã được tạo trong trang cá nhân.', 'Registration', '/volunteer/dashboard', 0),
-(3, 6, 'Đã xác nhận giờ tình nguyện', 'Ban tổ chức Sài Gòn Xanh đã xác nhận 7.5 giờ tình nguyện của bạn.', 'Hours', '/volunteer/dashboard', 1),
+(3, 6, 'Đã điểm danh tham gia sự kiện', 'Ban tổ chức Sài Gòn Xanh đã xác nhận bạn có mặt tại chương trình Ngày hội trồng 1.000 cây đước bảo vệ rừng ngập mặn Cần Giờ.', 'Attendance', '/volunteer/dashboard', 1),
 (4, 9, 'Ghi nhận vào Danh sách chờ (Waitlist)', 'Sự kiện Chăm sóc và trò chuyện cùng người cao tuổi tại Trung tâm Dưỡng lão Thị Nghè hiện đã đủ chỗ. Hệ thống sẽ tự động chuyển bạn sang Xác nhận khi có người hủy.', 'Registration', '/volunteer/dashboard', 0),
 (5, 1, 'Sự kiện mới chờ phê duyệt', 'Tổ chức Sài Gòn Xanh vừa gửi sự kiện "Tập huấn kỹ năng sơ cấp cứu ban đầu cho đội ngũ tình nguyện viên cộng đồng" chờ Admin duyệt.', 'Event', '/admin/dashboard?tab=events', 0);
 
@@ -404,8 +404,7 @@ INSERT INTO `system_settings` (`id`, `setting_key`, `setting_value`, `setting_gr
 (3, 'support_email', 'hotro@gopgio.vn', 'contact', 'Email hỗ trợ tình nguyện viên và tổ chức', 1),
 (4, 'support_hotline', '1900 6868', 'contact', 'Số điện thoại liên hệ điều phối', 1),
 (5, 'cancel_deadline_hours', '12', 'policy', 'Số giờ tối thiểu trước khi sự kiện diễn ra được phép hủy đăng ký', 1),
-(6, 'max_hours_per_event', '12', 'policy', 'Số giờ tình nguyện tối đa cho một sự kiện trong ngày', 1),
-(7, 'auto_issue_certificate', '1', 'certificate', 'Tự động cấp chứng nhận ngay khi Ban tổ chức duyệt giờ tình nguyện', 1),
-(8, 'blood_donation_disclaimer', 'Nền tảng Góp Gió Volunteer chỉ hỗ trợ đặt lịch hẹn và điều phối tình nguyện viên. Việc khám sàng lọc, xét nghiệm và kết luận đủ điều kiện hiến máu hoàn toàn do bác sĩ và nhân viên y tế chuyên môn thực hiện tại điểm hiến máu.', 'medical', 'Lưu ý y tế bắt buộc đối với sự kiện hiến máu', 1);
+(6, 'platform_role_notice', 'Góp Gió Volunteer là nền tảng quảng bá sự kiện, hỗ trợ đăng ký, điểm danh tham gia và xuất danh sách tình nguyện viên cho các đơn vị tổ chức. Quy định chi tiết và giấy chứng nhận (nếu có) do từng đơn vị trực tiếp xét duyệt và cấp phát.', 'policy', 'Thông báo vai trò trung gian quảng bá sự kiện của nền tảng', 1),
+(7, 'blood_donation_disclaimer', 'Nền tảng Góp Gió Volunteer chỉ hỗ trợ quảng bá lịch hiến máu, đặt khung giờ và điểm danh có mặt. Việc khám sàng lọc, xét nghiệm, kết luận đủ điều kiện và cấp giấy chứng nhận hiến máu hoàn toàn do bác sĩ và đơn vị y tế chuyên môn thực hiện tại điểm tiếp nhận.', 'medical', 'Lưu ý y tế bắt buộc đối với sự kiện hiến máu', 1);
 
 SET FOREIGN_KEY_CHECKS = 1;

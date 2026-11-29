@@ -129,12 +129,6 @@ $currentUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
                                     <span>Bảng điều khiển</span>
                                 </a>
                             </li>
-                            <li>
-                                <a class="dropdown-item py-2 small d-flex align-items-center gap-2" href="/certificate/verify">
-                                    <i data-lucide="award" style="width:15px;height:15px;color:#64748B;"></i>
-                                    <span>Tra cứu chứng nhận</span>
-                                </a>
-                            </li>
                             <li><hr class="dropdown-divider my-1"></li>
                             <li>
                                 <form action="/logout" method="POST" class="m-0">
@@ -201,7 +195,7 @@ $currentUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
                     Một hành động nhỏ – Ngàn giá trị lớn.
                 </p>
                 <p class="small mb-0" style="color:#94A3B8;line-height:1.65;">
-                    Nền tảng điều phối hoạt động tình nguyện, dự án môi trường, hỗ trợ giáo dục và lịch hiến máu nhân đạo dành cho sinh viên, câu lạc bộ và các tổ chức xã hội tại Việt Nam.
+                    Nền tảng trung gian quảng bá và kết nối các hoạt động tình nguyện, dự án môi trường, giáo dục và lịch hiến máu nhân đạo cho câu lạc bộ và đơn vị tổ chức. Quy tắc tham gia và giấy chứng nhận (nếu có) do từng đơn vị tổ chức trực tiếp quy định và cấp phát.
                 </p>
             </div>
             <div class="col-6 col-lg-2 offset-lg-1">
@@ -214,10 +208,10 @@ $currentUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
                 </ul>
             </div>
             <div class="col-6 col-lg-2">
-                <h6 class="text-white fw-semibold mb-3" style="font-size:0.88rem;">Tra cứu &amp; Quy định</h6>
+                <h6 class="text-white fw-semibold mb-3" style="font-size:0.88rem;">Thông tin &amp; Quy định</h6>
                 <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
-                    <li><a href="/certificate/verify">Xác minh chứng nhận</a></li>
-                    <li><a href="/about">Cơ chế điểm danh QR</a></li>
+                    <li><a href="/about">Vai trò nền tảng quảng bá</a></li>
+                    <li><a href="/about#attendance">Cơ chế điểm danh sự kiện</a></li>
                     <li><a href="/about#privacy">Bảo mật thông tin</a></li>
                     <li><a href="/about#terms">Quy tắc cộng đồng</a></li>
                 </ul>

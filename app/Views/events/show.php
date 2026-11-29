@@ -26,9 +26,9 @@ $isBloodEvent = (int)($event['is_blood_donation'] ?? 0) === 1;
                 <div class="p-4">
                     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
                         <span class="gg-badge badge-neutral"><?= e($event['category_name']) ?></span>
-                        <?= status_badge_Event($event['status']) ?>
+                        <?= status_badge_Event($event['status'], $event) ?>
                         <span class="gg-badge badge-info">
-                            Định mức tối đa <?= number_format((float)$event['max_hours'], 1) ?> giờ tình nguyện
+                            Sự kiện quảng bá bởi đơn vị tổ chức
                         </span>
                         <span class="gg-badge badge-warning">
                             Đánh giá <?= number_format((float)$avgRating, 1) ?>/5.0 (<?= count($reviews) ?> phản hồi)
@@ -58,14 +58,17 @@ $isBloodEvent = (int)($event['is_blood_donation'] ?? 0) === 1;
                     <div class="row g-3 mb-4">
                         <div class="col-md-6">
                             <div class="p-3 border h-100" style="background-color:#F7F9F7;border-radius:6px;">
-                                <h4 class="h5 mb-2" style="color:#15803D;">Quyền lợi tình nguyện viên</h4>
-                                <p class="small text-muted mb-0" style="line-height:1.6;"><?= e($event['benefits'] ?: 'Cấp chứng nhận giờ tình nguyện điện tử Góp Gió, hỗ trợ nước uống và hậu cần tại điểm hoạt động.') ?></p>
+                                <h4 class="h5 mb-2" style="color:#15803D;">Quyền lợi &amp; quy định riêng của đơn vị</h4>
+                                <p class="small text-muted mb-2" style="line-height:1.6;"><?= e($event['benefits'] ?: 'Áp dụng theo quy định và thông báo trực tiếp từ đơn vị tổ chức chương trình.') ?></p>
+                                <div class="text-muted border-top pt-2" style="font-size:0.76rem;line-height:1.5;">
+                                    <strong>Lưu ý:</strong> Góp Gió Volunteer chỉ là nền tảng quảng bá sự kiện, hỗ trợ đăng ký và điểm danh. Việc xét điều kiện và cấp giấy chứng nhận/chứng chỉ (nếu có) do chính đơn vị <strong><?= e($event['organization_name']) ?></strong> trực tiếp thực hiện.
+                                </div>
                             </div>
                         </div>
                         <div class="col-md-6">
                             <div class="p-3 border h-100" style="background-color:#F7F9F7;border-radius:6px;">
-                                <h4 class="h5 mb-2 text-dark">Hướng dẫn điểm danh tại hiện trường</h4>
-                                <p class="small text-muted mb-0" style="line-height:1.6;"><?= e($event['guidelines'] ?: 'Có mặt trước 15 phút tại bàn điều phối để xuất trình mã QR Check-in và nhận phân công nhiệm vụ.') ?></p>
+                                <h4 class="h5 mb-2 text-dark">Hướng dẫn điểm danh khi tham gia</h4>
+                                <p class="small text-muted mb-0" style="line-height:1.6;"><?= e($event['guidelines'] ?: 'Có mặt đúng giờ tại địa điểm tập kết và xuất trình mã QR đăng ký để Ban tổ chức điểm danh có mặt tham gia.') ?></p>
                             </div>
                         </div>
                     </div>
@@ -196,9 +199,15 @@ $isBloodEvent = (int)($event['is_blood_donation'] ?? 0) === 1;
                 <div class="p-3 border mb-3" style="background-color:#F7F9F7;border-radius:6px;">
                     <div class="d-flex justify-content-between small mb-1">
                         <span>Đã tiếp nhận: <strong><?= $regV ?>/<?= $maxV ?> người</strong></span>
-                        <span class="fw-semibold <?= $remaining > 0 ? 'text-success' : 'text-warning' ?>">
-                            <?= $remaining > 0 ? "Còn {$remaining} chỗ trống" : 'Đã đủ chỗ (Mở danh sách chờ)' ?>
-                        </span>
+                        <?php if (is_event_ended($event)): ?>
+                            <span class="fw-semibold text-muted">Sự kiện đã kết thúc</span>
+                        <?php elseif (is_registration_closed($event)): ?>
+                            <span class="fw-semibold text-warning">Đã hết hạn đăng ký</span>
+                        <?php else: ?>
+                            <span class="fw-semibold <?= $remaining > 0 ? 'text-success' : 'text-warning' ?>">
+                                <?= $remaining > 0 ? "Còn {$remaining} chỗ trống" : 'Đã đủ chỗ (Mở danh sách chờ)' ?>
+                            </span>
+                        <?php endif; ?>
                     </div>
                     <div class="gg-progress">
                         <div class="gg-progress-bar" style="width: <?= $pct ?>%;"></div>
@@ -207,9 +216,15 @@ $isBloodEvent = (int)($event['is_blood_donation'] ?? 0) === 1;
 
                 <!-- Khu vực nút hành động đăng ký -->
                 <?php if (!is_logged_in()): ?>
-                    <a href="/login" class="btn btn-gg-primary w-100 py-2">
-                        Đăng nhập để đăng ký tham gia
-                    </a>
+                    <?php if (is_registration_closed($event)): ?>
+                        <div class="alert alert-secondary small mb-0 text-center">
+                            <?= is_event_ended($event) ? 'Chương trình này đã kết thúc.' : 'Chương trình này đã hết hạn tiếp nhận đăng ký.' ?>
+                        </div>
+                    <?php else: ?>
+                        <a href="/login" class="btn btn-gg-primary w-100 py-2">
+                            Đăng nhập để đăng ký tham gia
+                        </a>
+                    <?php endif; ?>
                 <?php elseif ($userRegistration && $userRegistration['status'] !== 'Cancelled'): ?>
                     <div class="p-3 border mb-3" style="background-color:#F7F9F7;border-radius:6px;">
                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -222,14 +237,14 @@ $isBloodEvent = (int)($event['is_blood_donation'] ?? 0) === 1;
                                 Thứ tự danh sách chờ: #<?= (int)$userRegistration['waitlist_position'] ?> (Hệ thống tự động chuyển sang Đã xác nhận ngay khi có người hủy)
                             </div>
                         <?php endif; ?>
-                        <?php if ($userRegistration['status'] === 'Confirmed'): ?>
+                        <?php if ($userRegistration['status'] === 'Confirmed' && !is_event_ended($event)): ?>
                             <div class="text-center bg-white p-3 rounded border mb-2">
                                 <img src="/registrations/<?= (int)$userRegistration['id'] ?>/qr.svg" alt="Mã QR Điểm danh" width="150" height="150">
-                                <div class="text-muted mt-1" style="font-size:0.75rem;">Đưa mã QR này cho Ban tổ chức để quét Check-in và Check-out</div>
+                                <div class="text-muted mt-1" style="font-size:0.75rem;">Đưa mã QR này cho Ban tổ chức quét điểm danh khi đến tham gia sự kiện</div>
                             </div>
                         <?php endif; ?>
 
-                        <?php if (in_array($userRegistration['status'], ['Confirmed', 'Waitlisted', 'Pending'], true)): ?>
+                        <?php if (!is_event_ended($event) && in_array($userRegistration['status'], ['Confirmed', 'Waitlisted', 'Pending'], true)): ?>
                             <form action="/registrations/<?= (int)$userRegistration['id'] ?>/cancel" method="POST"
                                   data-confirm="Bạn có chắc chắn muốn hủy đăng ký tham gia chương trình này? Nếu hủy, vị trí của bạn sẽ được nhường cho người trong danh sách chờ.">
                                 <?= csrf_field() ?>
@@ -241,7 +256,7 @@ $isBloodEvent = (int)($event['is_blood_donation'] ?? 0) === 1;
                         <?php endif; ?>
                     </div>
                 <?php elseif (has_role('volunteer')): ?>
-                    <?php if (in_array($event['status'], ['Published', 'Approved', 'Ongoing', 'approved'], true)): ?>
+                    <?php if (!is_registration_closed($event)): ?>
                         <form action="/events/<?= (int)$event['id'] ?>/register" method="POST">
                             <?= csrf_field() ?>
                             <?php if ($isBloodEvent): ?>

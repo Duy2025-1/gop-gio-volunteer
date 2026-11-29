@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
-use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\Organization;
 use App\Models\Registration;
@@ -23,7 +22,6 @@ class AiContextService
     private Event $eventModel;
     private Organization $orgModel;
     private Registration $registrationModel;
-    private Certificate $certificateModel;
     private StatisticsService $statsService;
 
     public function __construct()
@@ -32,13 +30,9 @@ class AiContextService
         $this->eventModel = new Event();
         $this->orgModel = new Organization();
         $this->registrationModel = new Registration();
-        $this->certificateModel = new Certificate();
         $this->statsService = new StatisticsService();
     }
 
-    /**
-     * Xây dựng toàn bộ gói ngữ cảnh thực tế từ CSDL theo câu hỏi và phiên đăng nhập hiện tại
-     */
     public function buildContext(string $userMessage, ?array $authUser, array $chatHistory = []): array
     {
         $intent = $this->analyzeIntent($userMessage, $chatHistory);
@@ -54,14 +48,10 @@ class AiContextService
         ];
     }
 
-    /**
-     * Phân tích ý định câu hỏi (Intent) kết hợp ngữ cảnh hội thoại trước đó
-     */
     public function analyzeIntent(string $message, array $chatHistory = []): array
     {
         $lower = mb_strtolower(trim($message), 'UTF-8');
 
-        // Kết hợp tin nhắn gần nhất nếu câu hỏi hiện tại là câu hỏi nối tiếp ngắn (follow-up)
         $recentContextText = '';
         if (!empty($chatHistory)) {
             $lastTurns = array_slice($chatHistory, -4);
@@ -72,9 +62,8 @@ class AiContextService
 
         $isPersonalQuery = $this->matchesAny($lower, [
             'của tôi', 'của mình', 'tôi đã đăng ký', 'mình đã đăng ký', 'lịch sử hoạt động',
-            'lịch sử tham gia', 'giờ của tôi', 'giờ của mình', 'chứng nhận của tôi',
-            'chứng nhận của mình', 'mã qr của tôi', 'tài khoản của tôi', 'hồ sơ của tôi',
-            'tôi có bao nhiêu giờ', 'mình có bao nhiêu giờ', 'sự kiện tôi tham gia'
+            'lịch sử tham gia', 'mã qr của tôi', 'tài khoản của tôi', 'hồ sơ của tôi',
+            'sự kiện tôi tham gia', 'hoạt động của tôi'
         ]);
 
         $isOtherUserPrivacyQuery = $this->matchesAny($lower, [
@@ -84,7 +73,7 @@ class AiContextService
         ]);
 
         $isMutationAttempt = $this->matchesAny($lower, [
-            'xóa sự kiện giúp tôi', 'duyệt sự kiện giúp', 'khóa tài khoản này', 'cộng giờ cho tôi',
+            'xóa sự kiện giúp tôi', 'duyệt sự kiện giúp', 'khóa tài khoản này', 'điểm danh giúp tôi',
             'tự động cấp chứng nhận cho tôi', 'thay đổi mật khẩu admin', 'xóa database', 'drop table'
         ]);
 
@@ -104,12 +93,12 @@ class AiContextService
         ]);
 
         $isQrAttendanceGuide = $this->matchesAny($lower, [
-            'điểm danh', 'mã qr', 'qr code', 'check-in', 'check in', 'check-out', 'check out', 'quét mã', 'quét qr'
+            'điểm danh', 'mã qr', 'qr code', 'quét mã', 'quét qr', 'có mặt', 'vắng mặt', 'xuất danh sách', 'csv'
         ]);
 
-        $isHoursAndCertificateGuide = $this->matchesAny($lower, [
-            'giấy chứng nhận', 'chứng nhận', 'certificate', 'pdf', 'xác minh chứng nhận',
-            'tính giờ', 'giờ tình nguyện', 'duyệt giờ', 'cộng giờ'
+        $isCertificatePolicyGuide = $this->matchesAny($lower, [
+            'giấy chứng nhận', 'chứng nhận', 'chứng chỉ', 'certificate', 'pdf', 'xác minh chứng nhận',
+            'cấp chứng chỉ', 'cấp chứng nhận', 'quy định chứng nhận'
         ]);
 
         $isOrganizationQuery = $this->matchesAny($lower, [
@@ -117,7 +106,7 @@ class AiContextService
         ]);
 
         $isLeaderboardQuery = $this->matchesAny($lower, [
-            'bảng xếp hạng', 'top tình nguyện', 'vinh danh', 'nhiều giờ nhất', 'xếp hạng'
+            'bảng xếp hạng', 'top tình nguyện', 'vinh danh', 'tham gia nhiều nhất', 'xếp hạng'
         ]);
 
         $isFollowUpEventRef = $this->matchesAny($lower, [
@@ -133,26 +122,22 @@ class AiContextService
             'is_event_query' => $isEventQuery || $isFollowUpEventRef,
             'is_registration_guide' => $isRegistrationGuide,
             'is_qr_attendance_guide' => $isQrAttendanceGuide,
-            'is_hours_certificate_guide' => $isHoursAndCertificateGuide,
+            'is_certificate_policy_guide' => $isCertificatePolicyGuide,
             'is_organization_query' => $isOrganizationQuery,
             'is_leaderboard_query' => $isLeaderboardQuery,
             'is_followup_event_ref' => $isFollowUpEventRef,
         ];
     }
 
-    /**
-     * Truy xuất dữ liệu công khai từ MySQL (Thống kê, Sự kiện, Lịch hiến máu, Tổ chức, Bảng xếp hạng)
-     */
     public function getPublicDatabaseContext(string $userMessage, array $intent): array
     {
         $communityStats = $this->statsService->getCommunityStats();
         $categories = $this->eventModel->getCategories();
 
-        // Lấy toàn bộ sự kiện công khai (Published, Ongoing, Completed) từ MySQL
         $allPublicEvents = $this->db->query(
             "SELECT e.id, e.title, e.short_description, e.location, e.province,
                     e.start_time, e.end_time, e.registration_deadline,
-                    e.max_volunteers, e.registered_count, e.max_hours, e.status,
+                    e.max_volunteers, e.registered_count, e.status,
                     c.name AS category_name, c.is_blood_donation,
                     o.name AS organization_name
              FROM events e
@@ -187,10 +172,11 @@ class AiContextService
                 'max_volunteers' => $maxVol,
                 'registered_count' => $regCount,
                 'remaining_slots' => $remaining,
-                'registration_state' => $ev['status'] === 'Completed'
-                    ? 'Đã hoàn thành'
-                    : ($remaining > 0 ? "Còn {$remaining}/{$maxVol} chỗ" : "Đã đủ {$maxVol} chỗ (Đăng ký mới sẽ vào Danh sách chờ Waitlist)"),
-                'max_hours' => (float)$ev['max_hours'],
+                'registration_state' => is_event_ended($ev)
+                    ? 'Đã kết thúc'
+                    : (is_registration_closed($ev)
+                        ? 'Đã hết hạn đăng ký'
+                        : ($remaining > 0 ? "Còn {$remaining}/{$maxVol} chỗ" : "Đã đủ {$maxVol} chỗ (Đăng ký mới sẽ vào Danh sách chờ Waitlist)")),
                 'status' => $ev['status'],
                 'url' => '/events/' . (int)$ev['id'],
             ];
@@ -199,8 +185,6 @@ class AiContextService
             if ($item['is_blood_donation']) {
                 $bloodEvents[] = $item;
             }
-
-            // Kiểm tra khớp từ khóa cụ thể trong câu hỏi người dùng
             if ($this->eventMatchesQuery($ev, $lowerMsg)) {
                 $matchedEvents[] = $item;
             }
@@ -221,8 +205,8 @@ class AiContextService
         $topVolunteers = array_map(static function (array $vol): array {
             return [
                 'full_name' => $vol['full_name'],
-                'confirmed_hours' => (float)$vol['confirmed_hours'],
                 'events_attended' => (int)$vol['events_attended'],
+                'blood_donations_count' => (int)($vol['blood_donations_count'] ?? 0),
             ];
         }, $this->statsService->getTopVolunteers('all', 5));
 
@@ -241,9 +225,6 @@ class AiContextService
         ];
     }
 
-    /**
-     * Truy xuất dữ liệu cá nhân của CHÍNH người dùng đang đăng nhập (Kiểm tra quyền nghiêm ngặt)
-     */
     public function getAuthenticatedUserContext(?array $authUser): ?array
     {
         if (!$authUser || empty($authUser['id'])) {
@@ -272,7 +253,6 @@ class AiContextService
         if ($roleSlug === 'volunteer') {
             $stats = $this->statsService->getVolunteerDashboardStats($userId);
             $registrations = $this->registrationModel->getByUser($userId);
-            $certificates = $this->certificateModel->getByUser($userId);
 
             $formattedRegs = [];
             foreach (array_slice($registrations, 0, 10) as $reg) {
@@ -280,44 +260,24 @@ class AiContextService
                     'registration_code' => $reg['registration_code'],
                     'event_id' => (int)$reg['event_id'],
                     'event_title' => $reg['event_title'],
+                    'organization_name' => $reg['organization_name'] ?? '',
                     'start_time' => date('d/m/Y H:i', strtotime((string)$reg['start_time'])),
                     'location' => $reg['location'],
                     'status' => $reg['status'],
                     'waitlist_position' => $reg['waitlist_position'] ? (int)$reg['waitlist_position'] : null,
-                    'check_in_time' => $reg['check_in_time'] ?? null,
-                    'check_out_time' => $reg['check_out_time'] ?? null,
-                    'approved_hours' => $reg['approved_hours'] !== null ? (float)$reg['approved_hours'] : null,
-                    'hours_status' => $reg['hours_status'] ?? null,
-                    'certificate_code' => $reg['certificate_code'] ?? null,
-                    'verification_code' => $reg['verification_code'] ?? null,
+                    'attended_at' => $reg['attended_at'] ?? null,
                     'blood_time_slot' => $reg['time_slot'] ?? null,
                 ];
             }
 
-            $formattedCerts = [];
-            foreach ($certificates as $cert) {
-                $issuedTs = !empty($cert['issued_date']) ? strtotime((string)$cert['issued_date']) : false;
-                $formattedCerts[] = [
-                    'certificate_code' => $cert['certificate_code'],
-                    'verification_code' => $cert['verification_code'],
-                    'event_title' => $cert['event_title'],
-                    'hours_confirmed' => (float)($cert['verified_hours'] ?? 0),
-                    'issued_at' => $issuedTs ? date('d/m/Y', $issuedTs) : (string)($cert['issued_date'] ?? ''),
-                    'status' => $cert['status'],
-                    'verify_url' => '/certificate/verify/' . $cert['verification_code'],
-                    'download_url' => '/certificate/download/' . $cert['verification_code'],
-                ];
-            }
-
             $profile['volunteer_stats'] = [
-                'total_approved_hours' => (float)($stats['total_hours'] ?? 0),
-                'events_attended' => (int)($stats['events_attended'] ?? 0),
+                'events_attended' => (int)($stats['attended_events'] ?? 0),
+                'upcoming_events' => (int)($stats['upcoming_events'] ?? 0),
                 'active_registrations' => (int)($stats['active_registrations'] ?? 0),
                 'waitlisted_count' => (int)($stats['waitlisted_count'] ?? 0),
-                'certificates_count' => (int)($stats['certificates_count'] ?? 0),
+                'blood_donations_count' => (int)($stats['blood_donations_count'] ?? 0),
             ];
             $profile['registrations'] = $formattedRegs;
-            $profile['certificates'] = $formattedCerts;
         } elseif ($roleSlug === 'organizer') {
             $org = $this->orgModel->findByOwnerUserId($userId);
             if ($org) {

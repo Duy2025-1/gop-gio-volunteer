@@ -6,7 +6,7 @@
                 <div class="mb-4">
                     <div class="gg-section-kicker">Gia nhập mạng lưới tình nguyện</div>
                     <h1 class="h3 mb-1">Đăng ký tài khoản Góp Gió Volunteer</h1>
-                    <p class="small text-muted mb-0">Điền thông tin cá nhân chính xác để phục vụ việc điểm danh QR và cấp giấy chứng nhận giờ hoạt động xã hội.</p>
+                    <p class="small text-muted mb-0">Điền thông tin cá nhân chính xác để đăng ký hoạt động, nhận mã QR điểm danh và xuất danh sách cho đơn vị tổ chức.</p>
                 </div>
 
                 <form action="/register" method="POST">

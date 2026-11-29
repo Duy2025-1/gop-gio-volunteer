@@ -70,9 +70,19 @@ class Event extends BaseModel
             $where[] = "e.location LIKE :prov";
             $params['prov'] = '%' . trim((string)$filters['province']) . '%';
         }
+        $nowStr = date('Y-m-d H:i:s');
         if (!empty($filters['status']) && in_array($filters['status'], ['Published', 'Ongoing', 'Completed'], true)) {
-            $where[] = "e.status = :status";
-            $params['status'] = $filters['status'];
+            if ($filters['status'] === 'Published') {
+                $where[] = "e.status = 'Published' AND e.end_time >= :status_now_end AND (e.registration_deadline IS NULL OR e.registration_deadline >= :status_now_dl)";
+                $params['status_now_end'] = $nowStr;
+                $params['status_now_dl'] = $nowStr;
+            } elseif ($filters['status'] === 'Ongoing') {
+                $where[] = "e.status = 'Ongoing' AND e.end_time >= :status_now_end";
+                $params['status_now_end'] = $nowStr;
+            } else {
+                $where[] = "(e.status = 'Completed' OR e.end_time < :status_now_end)";
+                $params['status_now_end'] = $nowStr;
+            }
         }
         if (!empty($filters['date_from'])) {
             $where[] = "e.start_time >= :date_from";
@@ -92,12 +102,22 @@ class Event extends BaseModel
         $total = (int)$this->fetchValue($countSql, $params);
 
         $sort = $filters['sort'] ?? 'upcoming';
-        $orderBy = match ($sort) {
-            'newest' => 'e.id DESC',
-            'popular' => 'e.registered_count DESC, e.start_time ASC',
-            'hours' => 'e.max_hours DESC',
-            default => "CASE WHEN e.status = 'Published' THEN 0 ELSE 1 END ASC, e.start_time ASC",
-        };
+        $listParams = $params;
+        if ($sort === 'newest') {
+            $orderBy = 'e.id DESC';
+        } elseif ($sort === 'popular') {
+            $orderBy = 'e.registered_count DESC, e.start_time ASC';
+        } else {
+            $listParams['sort_now_end'] = $nowStr;
+            $listParams['sort_now_dl'] = $nowStr;
+            $orderBy = "CASE
+                            WHEN e.status IN ('Published', 'Ongoing') AND e.end_time >= :sort_now_end AND (e.status = 'Ongoing' OR e.registration_deadline IS NULL OR e.registration_deadline >= :sort_now_dl) THEN 0
+                            WHEN e.status IN ('Published', 'Ongoing') AND e.end_time >= :sort_now_end THEN 1
+                            ELSE 2
+                        END ASC,
+                        CASE WHEN e.end_time >= :sort_now_end THEN e.start_time END ASC,
+                        e.start_time DESC";
+        }
 
         $offset = max(0, ($page - 1) * $perPage);
         $sql = "SELECT e.*,
@@ -112,7 +132,7 @@ class Event extends BaseModel
                 LIMIT " . (int)$perPage . " OFFSET " . (int)$offset;
 
         return [
-            'items' => $this->fetchAll($sql, $params),
+            'items' => $this->fetchAll($sql, $listParams),
             'total' => $total,
             'page' => $page,
             'per_page' => $perPage,
@@ -122,6 +142,7 @@ class Event extends BaseModel
 
     public function getFeaturedEvents(int $limit = 6): array
     {
+        $nowStr = date('Y-m-d H:i:s');
         return $this->fetchAll(
             "SELECT e.*,
                     c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon,
@@ -131,8 +152,15 @@ class Event extends BaseModel
              INNER JOIN event_categories c ON c.id = e.category_id
              INNER JOIN organizations o ON o.id = e.organization_id
              WHERE e.status IN ('Published', 'Ongoing', 'Completed')
-             ORDER BY CASE WHEN e.status = 'Published' THEN 0 ELSE 1 END ASC, e.is_featured DESC, e.start_time ASC
-             LIMIT " . (int)$limit
+             ORDER BY CASE
+                          WHEN e.status IN ('Published', 'Ongoing') AND e.end_time >= :now_end AND (e.status = 'Ongoing' OR e.registration_deadline IS NULL OR e.registration_deadline >= :now_dl) THEN 0
+                          WHEN e.status IN ('Published', 'Ongoing') AND e.end_time >= :now_end THEN 1
+                          ELSE 2
+                      END ASC,
+                      e.is_featured DESC,
+                      e.start_time ASC
+             LIMIT " . (int)$limit,
+            ['now_end' => $nowStr, 'now_dl' => $nowStr]
         );
     }
 
@@ -313,7 +341,7 @@ class Event extends BaseModel
     public function syncRegisteredCount(int $eventId): int
     {
         $count = (int)$this->fetchValue(
-            "SELECT COUNT(*) FROM registrations WHERE event_id = :eid AND status IN ('Confirmed', 'Attended')",
+            "SELECT COUNT(*) FROM registrations WHERE event_id = :eid AND status IN ('Confirmed', 'Attended', 'Absent')",
             ['eid' => $eventId]
         );
         $this->execute(

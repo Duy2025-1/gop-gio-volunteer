@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Core\Session;
 use App\Middleware\AuthMiddleware;
+use App\Models\Organization;
 use App\Models\Registration;
 use App\Services\AttendanceService;
 use App\Services\RegistrationService;
@@ -14,12 +15,14 @@ class RegistrationController extends Controller
 {
     private RegistrationService $regService;
     private Registration $regModel;
+    private Organization $orgModel;
     private AttendanceService $attendanceService;
 
     public function __construct()
     {
         $this->regService = new RegistrationService();
         $this->regModel = new Registration();
+        $this->orgModel = new Organization();
         $this->attendanceService = new AttendanceService();
     }
 
@@ -95,8 +98,13 @@ class RegistrationController extends Controller
             exit;
         }
 
-        // Only owner volunteer, event organizer, or admin can view QR
-        if ((int)$reg['user_id'] !== (int)$user['id'] && !in_array($user['role_slug'], ['organizer', 'admin'], true)) {
+        // Only owner volunteer, event's owning organizer, or admin can view QR
+        $canViewQr = ((int)$reg['user_id'] === (int)$user['id']) || ($user['role_slug'] === 'admin');
+        if (!$canViewQr && $user['role_slug'] === 'organizer') {
+            $org = $this->orgModel->findByOwnerUserId((int)$user['id']);
+            $canViewQr = ($org !== null && (int)$org['id'] === (int)$reg['organization_id']);
+        }
+        if (!$canViewQr) {
             http_response_code(403);
             exit;
         }

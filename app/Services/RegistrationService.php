@@ -8,6 +8,7 @@ use App\Middleware\AuthMiddleware;
 use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\Notification;
+use App\Models\Organization;
 use App\Models\Registration;
 use PDO;
 
@@ -15,6 +16,7 @@ class RegistrationService
 {
     private PDO $db;
     private Event $eventModel;
+    private Organization $orgModel;
     private Registration $registrationModel;
     private Notification $notificationModel;
     private AuditLog $auditModel;
@@ -23,6 +25,7 @@ class RegistrationService
     {
         $this->db = Database::getConnection();
         $this->eventModel = new Event($this->db);
+        $this->orgModel = new Organization($this->db);
         $this->registrationModel = new Registration($this->db);
         $this->notificationModel = new Notification($this->db);
         $this->auditModel = new AuditLog($this->db);
@@ -63,6 +66,10 @@ class RegistrationService
 
             if (strtotime((string)$event['end_time']) < time()) {
                 throw new \RuntimeException('Không thể đăng ký sự kiện đã kết thúc.');
+            }
+
+            if (!empty($event['registration_deadline']) && strtotime((string)$event['registration_deadline']) < time()) {
+                throw new \RuntimeException('Sự kiện này đã hết hạn đăng ký tham gia.');
             }
 
             // Check existing registration
@@ -248,12 +255,24 @@ class RegistrationService
             throw new \RuntimeException('Không tìm thấy lượt đăng ký.');
         }
 
-        if ((int)$reg['user_id'] !== (int)$actorUser['id'] && !in_array($actorUser['role_slug'], ['organizer', 'admin'], true)) {
-            throw new \RuntimeException('Bạn không có quyền hủy lượt đăng ký của người khác.');
+        $isOwnerVolunteer = ((int)$reg['user_id'] === (int)$actorUser['id']);
+        $isAdmin = ($actorUser['role_slug'] === 'admin');
+        $isEventOrganizer = false;
+        if ($actorUser['role_slug'] === 'organizer') {
+            $org = $this->orgModel->findByOwnerUserId((int)$actorUser['id']);
+            $isEventOrganizer = ($org !== null && (int)$org['id'] === (int)$reg['organization_id']);
         }
 
-        if (in_array($reg['status'], ['Attended', 'Cancelled'], true)) {
+        if (!$isOwnerVolunteer && !$isAdmin && !$isEventOrganizer) {
+            throw new \RuntimeException('Bạn không có quyền hủy lượt đăng ký của người khác hoặc sự kiện thuộc tổ chức khác.');
+        }
+
+        if (in_array($reg['status'], ['Attended', 'Cancelled', 'Absent'], true)) {
             throw new \RuntimeException('Không thể hủy lượt đăng ký ở trạng thái [' . $reg['status'] . '].');
+        }
+
+        if (is_event_ended(['status' => $reg['event_status'] ?? '', 'end_time' => $reg['end_time'] ?? ''])) {
+            throw new \RuntimeException('Không thể hủy đăng ký đối với sự kiện đã kết thúc.');
         }
 
         $inTransaction = $this->db->inTransaction();

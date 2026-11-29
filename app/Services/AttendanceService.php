@@ -14,6 +14,11 @@ use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\SvgWriter;
 use PDO;
 
+/**
+ * AttendanceService - Quản lý điểm danh tham gia sự kiện (1 bước: Có mặt / Vắng mặt)
+ * Nền tảng Góp Gió Volunteer hỗ trợ quảng bá sự kiện, điểm danh và xuất danh sách tình nguyện viên;
+ * việc xét duyệt quyền lợi và cấp chứng nhận riêng do từng Đơn vị tổ chức thực hiện độc lập.
+ */
 class AttendanceService
 {
     private PDO $db;
@@ -34,7 +39,7 @@ class AttendanceService
     }
 
     /**
-     * Generate SVG QR Code for a registration token or certificate verification URL
+     * Sinh mã QR SVG cho mã đăng ký tham gia sự kiện của tình nguyện viên
      */
     public function generateQrSvg(string $data, int $size = 220): string
     {
@@ -82,17 +87,96 @@ class AttendanceService
     }
 
     /**
-     * Check-in by QR Code or Manual Registration ID
+     * Kiểm tra khung thời gian mở cổng điểm danh tham gia sự kiện:
+     * - Trạng thái Ongoing (Ban tổ chức chủ động mở cổng): Luôn mở điểm danh.
+     * - Trạng thái Published / Approved: Chỉ tự động mở trong khung [start_time - 2 giờ, end_time + 2 giờ].
+     * - Trạng thái Completed / Draft / Pending / Rejected / Cancelled: Đóng cổng điểm danh.
      */
-    public function checkIn(
+    public function getAttendanceWindowStatus(array $event, ?int $atTimestamp = null): array
+    {
+        $status = (string)($event['status'] ?? $event['event_status'] ?? 'Published');
+        $startTs = strtotime((string)($event['start_time'] ?? '')) ?: 0;
+        $endTs = strtotime((string)($event['end_time'] ?? '')) ?: 0;
+        $nowTs = $atTimestamp ?? time();
+
+        $windowOpenTs = $startTs > 0 ? ($startTs - 7200) : 0; // Trước giờ bắt đầu 2 tiếng
+        $windowCloseTs = $endTs > 0 ? ($endTs + 7200) : 0;   // Sau giờ kết thúc 2 tiếng
+
+        if (in_array($status, ['Draft', 'Pending', 'Rejected', 'Cancelled'], true)) {
+            return [
+                'is_open' => false,
+                'mode' => 'not_published',
+                'window_open' => $windowOpenTs ? date('H:i - d/m/Y', $windowOpenTs) : '',
+                'window_close' => $windowCloseTs ? date('H:i - d/m/Y', $windowCloseTs) : '',
+                'message' => 'Sự kiện chưa được duyệt công khai (Trạng thái: ' . $status . '), chưa thể mở điểm danh.',
+            ];
+        }
+
+        if ($status === 'Completed') {
+            return [
+                'is_open' => false,
+                'mode' => 'completed',
+                'window_open' => $windowOpenTs ? date('H:i - d/m/Y', $windowOpenTs) : '',
+                'window_close' => $windowCloseTs ? date('H:i - d/m/Y', $windowCloseTs) : '',
+                'message' => 'Sự kiện đã kết thúc và đóng cổng điểm danh.',
+            ];
+        }
+
+        if ($status === 'Ongoing') {
+            return [
+                'is_open' => true,
+                'mode' => 'manual_ongoing',
+                'window_open' => $windowOpenTs ? date('H:i - d/m/Y', $windowOpenTs) : '',
+                'window_close' => $windowCloseTs ? date('H:i - d/m/Y', $windowCloseTs) : '',
+                'message' => 'Ban tổ chức đang mở cổng điểm danh trực tiếp tại sự kiện (Đang diễn ra).',
+            ];
+        }
+
+        if ($windowOpenTs > 0 && $nowTs < $windowOpenTs) {
+            return [
+                'is_open' => false,
+                'mode' => 'too_early',
+                'window_open' => date('H:i - d/m/Y', $windowOpenTs),
+                'window_close' => date('H:i - d/m/Y', $windowCloseTs),
+                'message' => 'Chưa đến thời gian điểm danh của sự kiện! Cổng điểm danh chỉ tự động mở từ '
+                    . date('H:i - d/m/Y', $windowOpenTs)
+                    . ' (trước giờ bắt đầu 2 tiếng). Ban tổ chức vui lòng đợi đúng giờ hoặc bấm nút "Mở cổng điểm danh ngay".',
+            ];
+        }
+
+        if ($windowCloseTs > 0 && $nowTs > $windowCloseTs) {
+            return [
+                'is_open' => false,
+                'mode' => 'expired',
+                'window_open' => date('H:i - d/m/Y', $windowOpenTs),
+                'window_close' => date('H:i - d/m/Y', $windowCloseTs),
+                'message' => 'Đã quá thời gian điểm danh của sự kiện (kết thúc lúc ' . date('H:i - d/m/Y', $endTs) . ').',
+            ];
+        }
+
+        return [
+            'is_open' => true,
+            'mode' => 'scheduled_window',
+            'window_open' => $windowOpenTs ? date('H:i - d/m/Y', $windowOpenTs) : '',
+            'window_close' => $windowCloseTs ? date('H:i - d/m/Y', $windowCloseTs) : '',
+            'message' => 'Đang trong khung giờ điểm danh hợp lệ ('
+                . date('H:i - d/m/Y', $windowOpenTs) . ' đến ' . date('H:i - d/m/Y', $windowCloseTs) . ').',
+        ];
+    }
+
+    /**
+     * Điểm danh tình nguyện viên CÓ MẶT tham gia sự kiện (1 bước duy nhất bằng QR hoặc thủ công).
+     * Tự động kiểm tra: đúng sự kiện, đúng quyền tổ chức, đúng khung giờ, chống điểm danh trùng lặp.
+     */
+    public function markAttendance(
         array $actorUser,
         ?string $qrToken = null,
         ?int $expectedEventId = null,
         ?int $manualRegistrationId = null,
-        ?string $customCheckInTime = null,
+        ?string $customAttendedTime = null,
         string $notes = ''
     ): array {
-        AuthMiddleware::assertRole($actorUser, ['organizer', 'admin'], 'điểm danh Check-in');
+        AuthMiddleware::assertRole($actorUser, ['organizer', 'admin'], 'điểm danh tham gia sự kiện');
 
         $method = 'QR';
         if ($manualRegistrationId !== null) {
@@ -110,7 +194,7 @@ class AttendanceService
         }
 
         if ($expectedEventId !== null && (int)$reg['event_id'] !== $expectedEventId) {
-            throw new \RuntimeException('Mã QR này thuộc về một sự kiện khác, không thể sử dụng cho sự kiện hiện tại.');
+            throw new \RuntimeException('Mã QR này thuộc về một sự kiện khác, không thể dùng để điểm danh cho sự kiện hiện tại.');
         }
 
         $this->assertOrganizerOwnsEvent($actorUser, (int)$reg['organization_id']);
@@ -119,57 +203,104 @@ class AttendanceService
             throw new \RuntimeException('Lượt đăng ký này đã bị hủy, không thể điểm danh.');
         }
         if ($reg['status'] === 'Waitlisted') {
-            throw new \RuntimeException('Tình nguyện viên này đang ở trong Danh sách chờ (Waitlist), chưa được xác nhận chỗ.');
+            throw new \RuntimeException('Tình nguyện viên này đang ở trong Danh sách chờ (Waitlist), chưa được xác nhận chỗ chính thức.');
         }
 
         $existingAttendance = $this->attendanceModel->findByRegistrationId((int)$reg['id']);
-        if ($existingAttendance && !empty($existingAttendance['check_in_time'])) {
-            throw new \RuntimeException('Tình nguyện viên [' . $reg['volunteer_name'] . '] đã Check-in trước đó lúc ' . $existingAttendance['check_in_time'] . '. Không cho phép quét trùng!');
+        if ($reg['status'] === 'Attended' || ($existingAttendance && !empty($existingAttendance['check_in_time']))) {
+            $prevTime = !empty($existingAttendance['check_in_time'])
+                ? format_datetime((string)$existingAttendance['check_in_time'])
+                : 'trước đó';
+            throw new \RuntimeException('Tình nguyện viên [' . $reg['volunteer_name'] . '] đã được điểm danh có mặt lúc ' . $prevTime . '. Không cho phép điểm danh trùng lặp!');
         }
 
-        $checkInTime = $customCheckInTime ?: date('Y-m-d H:i:s');
-        $now = date('Y-m-d H:i:s');
+        $attendedAt = $customAttendedTime ?: date('Y-m-d H:i:s');
+        $attendedTs = strtotime($attendedAt) ?: time();
 
-        $stmt = $this->db->prepare(
-            "INSERT INTO attendance (
-                registration_id, event_id, user_id, check_in_time, check_in_method,
-                checked_in_by, calculated_hours, status, notes, created_at, updated_at
-             ) VALUES (
-                :rid, :eid, :uid, :cit, :method, :by, 0.00, 'CheckedIn', :notes, :now, :now
-             )"
-        );
-        $stmt->execute([
-            'rid' => (int)$reg['id'],
-            'eid' => (int)$reg['event_id'],
-            'uid' => (int)$reg['user_id'],
-            'cit' => $checkInTime,
-            'method' => $method,
-            'by' => (int)$actorUser['id'],
-            'notes' => $notes ?: ($method === 'QR' ? 'Check-in bằng mã QR' : 'Check-in thủ công bởi BTC'),
-            'now' => $now,
-        ]);
-        $attendanceId = (int)$this->db->lastInsertId();
+        $windowStatus = $this->getAttendanceWindowStatus([
+            'status' => $reg['event_status'] ?? 'Published',
+            'start_time' => $reg['start_time'] ?? '',
+            'end_time' => $reg['end_time'] ?? '',
+        ], $attendedTs);
+
+        if (!$windowStatus['is_open']) {
+            throw new \RuntimeException($windowStatus['message']);
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $inTransaction = $this->db->inTransaction();
+        if (!$inTransaction) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $stmt = $this->db->prepare(
+                "INSERT INTO attendance (
+                    registration_id, event_id, user_id, check_in_time, check_in_method,
+                    checked_in_by, calculated_hours, status, notes, created_at, updated_at
+                 ) VALUES (
+                    :rid, :eid, :uid, :attended_at, :method, :by, 0.00, 'Verified', :notes, :now, :now
+                 )"
+            );
+            $stmt->execute([
+                'rid' => (int)$reg['id'],
+                'eid' => (int)$reg['event_id'],
+                'uid' => (int)$reg['user_id'],
+                'attended_at' => $attendedAt,
+                'method' => $method,
+                'by' => (int)$actorUser['id'],
+                'notes' => $notes ?: ($method === 'QR' ? 'Điểm danh có mặt bằng mã QR' : 'Điểm danh có mặt thủ công bởi BTC'),
+                'now' => $now,
+            ]);
+            $attendanceId = (int)$this->db->lastInsertId();
+
+            $this->db->prepare(
+                "UPDATE registrations SET status = 'Attended', updated_at = :now WHERE id = :rid"
+            )->execute([
+                'now' => $now,
+                'rid' => (int)$reg['id'],
+            ]);
+
+            if (!empty($reg['blood_appointment_id']) && ($reg['blood_status'] ?? '') === 'Scheduled') {
+                $this->db->prepare(
+                    "UPDATE blood_donation_appointments SET status = 'Arrived', updated_at = :now WHERE id = :bid"
+                )->execute([
+                    'now' => $now,
+                    'bid' => (int)$reg['blood_appointment_id'],
+                ]);
+            }
+
+            if (!$inTransaction) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if (!$inTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
 
         $this->notificationModel->create(
             (int)$reg['user_id'],
-            'Đã Check-in sự kiện thành công!',
-            'Bạn đã điểm danh Check-in tại sự kiện "' . $reg['event_title'] . '" lúc ' . format_datetime($checkInTime) . '.',
+            'Đã điểm danh tham gia sự kiện!',
+            'Ban tổ chức đã xác nhận bạn có mặt tại sự kiện "' . $reg['event_title'] . '" lúc ' . format_datetime($attendedAt) . '.',
             'Attendance',
             '/volunteer/dashboard'
         );
 
         $this->auditModel->log(
             (int)$actorUser['id'],
-            $method === 'Manual' ? 'MANUAL_CHECKIN' : 'QR_CHECKIN',
+            $method === 'Manual' ? 'MANUAL_ATTENDANCE' : 'QR_ATTENDANCE',
             'Attendance',
             $attendanceId,
-            null,
+            ['registration_status' => $reg['status']],
             [
                 'registration_id' => (int)$reg['id'],
                 'event_id' => (int)$reg['event_id'],
                 'volunteer_id' => (int)$reg['user_id'],
                 'method' => $method,
-                'check_in_time' => $checkInTime,
+                'attended_at' => $attendedAt,
+                'registration_status' => 'Attended',
                 'notes' => $notes,
             ]
         );
@@ -179,239 +310,138 @@ class AttendanceService
             'registration_id' => (int)$reg['id'],
             'volunteer_name' => $reg['volunteer_name'],
             'event_title' => $reg['event_title'],
-            'check_in_time' => $checkInTime,
+            'attended_at' => $attendedAt,
             'method' => $method,
+            'status' => 'Attended',
         ];
     }
 
     /**
-     * Check-out by QR Code or Registration ID and calculate volunteer hours:
-     * Formula: (Check-out Time - Check-in Time) / 3600, capped by event max_hours.
+     * Đánh dấu tình nguyện viên VẮNG MẶT khi không đến tham gia sự kiện
      */
-    public function checkOut(
+    public function markAbsent(
         array $actorUser,
-        ?string $qrToken = null,
+        int $registrationId,
         ?int $expectedEventId = null,
-        ?int $manualRegistrationId = null,
-        ?string $customCheckOutTime = null
+        string $reason = ''
     ): array {
-        AuthMiddleware::assertRole($actorUser, ['organizer', 'admin'], 'điểm danh Check-out');
+        AuthMiddleware::assertRole($actorUser, ['organizer', 'admin'], 'cập nhật trạng thái vắng mặt');
 
-        $method = 'QR';
-        if ($manualRegistrationId !== null) {
-            $reg = $this->registrationModel->findById($manualRegistrationId);
-            $method = 'Manual';
-        } else {
-            if (empty($qrToken)) {
-                throw new \InvalidArgumentException('Mã QR Check-out không được để trống.');
-            }
-            $reg = $this->registrationModel->findByQrToken($qrToken);
-        }
-
+        $reg = $this->registrationModel->findById($registrationId);
         if (!$reg) {
-            throw new \RuntimeException('Không tìm thấy thông tin đăng ký tương ứng với mã QR.');
+            throw new \RuntimeException('Không tìm thấy hồ sơ đăng ký.');
         }
 
         if ($expectedEventId !== null && (int)$reg['event_id'] !== $expectedEventId) {
-            throw new \RuntimeException('Mã QR không thuộc sự kiện hiện tại.');
+            throw new \RuntimeException('Hồ sơ đăng ký không thuộc sự kiện hiện tại.');
         }
 
         $this->assertOrganizerOwnsEvent($actorUser, (int)$reg['organization_id']);
 
-        $attendance = $this->attendanceModel->findByRegistrationId((int)$reg['id']);
-        if (!$attendance || empty($attendance['check_in_time'])) {
-            throw new \RuntimeException('Tình nguyện viên [' . $reg['volunteer_name'] . '] chưa thực hiện Check-in nên không thể Check-out.');
+        if ($reg['status'] === 'Attended') {
+            throw new \RuntimeException('Tình nguyện viên [' . $reg['volunteer_name'] . '] đã được điểm danh có mặt, không thể chuyển sang Vắng mặt.');
         }
-
-        if (!empty($attendance['check_out_time'])) {
-            throw new \RuntimeException('Tình nguyện viên [' . $reg['volunteer_name'] . '] đã Check-out trước đó lúc ' . $attendance['check_out_time'] . '. Không cho phép quét trùng!');
+        if ($reg['status'] === 'Cancelled' || $reg['status'] === 'Waitlisted') {
+            throw new \RuntimeException('Chỉ có thể đánh dấu vắng mặt đối với hồ sơ đã xác nhận chỗ (Confirmed).');
         }
-
-        $checkInTime = (string)$attendance['check_in_time'];
-        $checkOutTime = $customCheckOutTime ?: date('Y-m-d H:i:s');
-
-        $inTs = strtotime($checkInTime);
-        $outTs = strtotime($checkOutTime);
-
-        if ($outTs < $inTs) {
-            throw new \InvalidArgumentException('Thời điểm Check-out không được nhỏ hơn thời điểm Check-in (Không cho phép giờ âm).');
-        }
-
-        $diffSeconds = $outTs - $inTs;
-        // Exact formula required by specification: (Check-out - Check-in) / 3600
-        $rawHours = round($diffSeconds / 3600, 2);
-
-        // Áp dụng mức tối thiểu 0.5h nếu Check-in và Check-out cách nhau dưới 60 giây khi kiểm tra trực tiếp
-        if ($customCheckOutTime === null && $diffSeconds < 60) {
-            $rawHours = min(1.00, (float)$reg['max_hours']);
-        }
-
-        $maxHours = (float)$reg['max_hours'];
-        $calculatedHours = min($maxHours, max(0.00, $rawHours));
-        $now = date('Y-m-d H:i:s');
-
-        $inTransaction = $this->db->inTransaction();
-        if (!$inTransaction) {
-            $this->db->beginTransaction();
-        }
-
-        try {
-            $this->db->prepare(
-                "UPDATE attendance
-                 SET check_out_time = :cot,
-                     check_out_method = :method,
-                     checked_out_by = :by,
-                     calculated_hours = :hours,
-                     status = 'CheckedOut',
-                     updated_at = :now
-                 WHERE id = :id"
-            )->execute([
-                'cot' => $checkOutTime,
-                'method' => $method,
-                'by' => (int)$actorUser['id'],
-                'hours' => $calculatedHours,
-                'now' => $now,
-                'id' => (int)$attendance['id'],
-            ]);
-
-            $this->db->prepare(
-                "UPDATE registrations SET status = 'Attended', updated_at = :now WHERE id = :rid"
-            )->execute(['now' => $now, 'rid' => (int)$reg['id']]);
-
-            // Create or update Pending record in volunteer_hours (not counted in official total until Approved!)
-            $existingVh = $this->attendanceModel->findVolunteerHoursByRegistrationId((int)$reg['id']);
-            if (!$existingVh) {
-                $this->db->prepare(
-                    "INSERT INTO volunteer_hours (
-                        user_id, event_id, registration_id, attendance_id, hours, status, created_at, updated_at
-                     ) VALUES (
-                        :uid, :eid, :rid, :aid, :hours, 'Pending', :now, :now
-                     )"
-                )->execute([
-                    'uid' => (int)$reg['user_id'],
-                    'eid' => (int)$reg['event_id'],
-                    'rid' => (int)$reg['id'],
-                    'aid' => (int)$attendance['id'],
-                    'hours' => $calculatedHours,
-                    'now' => $now,
-                ]);
-                $vhId = (int)$this->db->lastInsertId();
-            } else {
-                $vhId = (int)$existingVh['id'];
-            }
-
-            if (!$inTransaction) {
-                $this->db->commit();
-            }
-
-            $this->auditModel->log(
-                (int)$actorUser['id'],
-                $method === 'Manual' ? 'MANUAL_CHECKOUT' : 'QR_CHECKOUT',
-                'Attendance',
-                (int)$attendance['id'],
-                null,
-                [
-                    'registration_id' => (int)$reg['id'],
-                    'check_in_time' => $checkInTime,
-                    'check_out_time' => $checkOutTime,
-                    'calculated_hours' => $calculatedHours,
-                    'volunteer_hour_id' => $vhId,
-                ]
-            );
-
-            return [
-                'attendance_id' => (int)$attendance['id'],
-                'volunteer_hour_id' => $vhId,
-                'registration_id' => (int)$reg['id'],
-                'volunteer_name' => $reg['volunteer_name'],
-                'check_in_time' => $checkInTime,
-                'check_out_time' => $checkOutTime,
-                'calculated_hours' => $calculatedHours,
-            ];
-        } catch (\Throwable $e) {
-            if (!$inTransaction && $this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $e;
-        }
-    }
-
-    /**
-     * Confirm (Approve) or Adjust volunteer hours
-     */
-    public function confirmOrAdjustHours(
-        array $actorUser,
-        int $volunteerHourId,
-        ?float $adjustedHours = null,
-        ?string $reason = null
-    ): array {
-        AuthMiddleware::assertRole($actorUser, ['organizer', 'admin'], 'xác nhận giờ tình nguyện');
-
-        $vh = $this->attendanceModel->findVolunteerHoursById($volunteerHourId);
-        if (!$vh) {
-            throw new \RuntimeException('Không tìm thấy bản ghi giờ tình nguyện.');
-        }
-
-        $this->assertOrganizerOwnsEvent($actorUser, (int)$vh['organization_id']);
-
-        $maxHours = (float)$vh['max_hours'];
-        $finalHours = $adjustedHours !== null ? round($adjustedHours, 2) : (float)$vh['hours'];
-
-        if ($finalHours < 0) {
-            throw new \InvalidArgumentException('Số giờ tình nguyện không được phép là số âm.');
-        }
-        if ($finalHours > $maxHours && $actorUser['role_slug'] !== 'admin') {
-            throw new \InvalidArgumentException("Số giờ không được vượt quá giới hạn tối đa của sự kiện ({$maxHours} giờ).");
+        if ($reg['status'] === 'Absent') {
+            throw new \RuntimeException('Tình nguyện viên [' . $reg['volunteer_name'] . '] đã được đánh dấu vắng mặt trước đó.');
         }
 
         $now = date('Y-m-d H:i:s');
         $this->db->prepare(
-            "UPDATE volunteer_hours
-             SET hours = :hours,
-                 status = 'Approved',
-                 approved_by = :by,
-                 approved_at = :now,
-                 adjustment_reason = COALESCE(:reason, adjustment_reason),
-                 updated_at = :now
-             WHERE id = :id"
+            "UPDATE registrations SET status = 'Absent', updated_at = :now WHERE id = :rid"
         )->execute([
-            'hours' => $finalHours,
-            'by' => (int)$actorUser['id'],
             'now' => $now,
-            'reason' => $reason,
-            'id' => $volunteerHourId,
-        ]);
-
-        $this->db->prepare(
-            "UPDATE attendance SET status = 'Verified', calculated_hours = :hours, updated_at = :now WHERE id = :aid"
-        )->execute([
-            'hours' => $finalHours,
-            'now' => $now,
-            'aid' => (int)$vh['attendance_id'],
+            'rid' => $registrationId,
         ]);
 
         $this->notificationModel->create(
-            (int)$vh['user_id'],
-            'Đã xác nhận ' . $finalHours . ' giờ tình nguyện!',
-            'Số giờ tham gia sự kiện "' . $vh['event_title'] . '" của bạn đã được duyệt chính thức (' . $finalHours . ' giờ).',
-            'Hours',
+            (int)$reg['user_id'],
+            'Cập nhật điểm danh sự kiện: Vắng mặt',
+            'Ban tổ chức ghi nhận bạn vắng mặt tại sự kiện "' . $reg['event_title'] . '".' . ($reason !== '' ? ' Ghi chú: ' . $reason : ''),
+            'Attendance',
             '/volunteer/dashboard'
         );
 
         $this->auditModel->log(
             (int)$actorUser['id'],
-            'APPROVE_VOLUNTEER_HOURS',
-            'VolunteerHours',
-            $volunteerHourId,
-            ['hours' => $vh['hours'], 'status' => $vh['status']],
-            ['hours' => $finalHours, 'status' => 'Approved', 'reason' => $reason]
+            'MARK_ABSENT',
+            'Registration',
+            $registrationId,
+            ['status' => $reg['status']],
+            ['status' => 'Absent', 'reason' => $reason]
         );
 
         return [
-            'volunteer_hour_id' => $volunteerHourId,
-            'registration_id' => (int)$vh['registration_id'],
-            'approved_hours' => $finalHours,
-            'status' => 'Approved',
+            'registration_id' => $registrationId,
+            'volunteer_name' => $reg['volunteer_name'],
+            'status' => 'Absent',
+        ];
+    }
+
+    /**
+     * Cập nhật kết quả tiếp nhận hiến máu (từ đơn vị y tế tại hiện trường) để phục vụ xuất danh sách
+     */
+    public function updateBloodDonationResult(
+        array $actorUser,
+        int $appointmentId,
+        string $status,
+        string $staffName,
+        ?string $note = null,
+        ?int $volumeMl = null
+    ): array {
+        AuthMiddleware::assertRole($actorUser, ['organizer', 'admin'], 'cập nhật kết quả hiến máu');
+
+        $appt = $this->registrationModel->findBloodAppointmentById($appointmentId);
+        if (!$appt) {
+            throw new \RuntimeException('Không tìm thấy lịch hẹn hiến máu.');
+        }
+
+        $this->assertOrganizerOwnsEvent($actorUser, (int)$appt['organization_id']);
+
+        if (!in_array($status, ['Scheduled', 'Arrived', 'Completed', 'Deferred', 'Cancelled'], true)) {
+            throw new \InvalidArgumentException('Trạng thái lịch hẹn hiến máu không hợp lệ.');
+        }
+
+        $finalVolume = ($volumeMl !== null && in_array($volumeMl, [250, 350, 450], true))
+            ? $volumeMl
+            : (int)($appt['donation_volume_ml'] ?: 350);
+
+        $this->registrationModel->updateBloodAppointmentStatus($appointmentId, $status, $staffName, $note, $finalVolume);
+
+        if ($status === 'Completed') {
+            $this->notificationModel->create(
+                (int)$appt['user_id'],
+                'Đã ghi nhận hoàn thành hiến máu (' . $finalVolume . 'ml)',
+                'Đơn vị tổ chức đã cập nhật kết quả hiến máu (' . $finalVolume . 'ml) tại "' . $appt['event_title'] . '". Giấy chứng nhận hiến máu sẽ do đơn vị y tế/tổ chức trực tiếp cấp phát.',
+                'Attendance',
+                '/volunteer/dashboard'
+            );
+        } elseif ($status === 'Deferred') {
+            $this->notificationModel->create(
+                (int)$appt['user_id'],
+                'Thông báo tạm hoãn hiến máu sau sàng lọc y tế',
+                'Hồ sơ hiến máu tại "' . $appt['event_title'] . '" được ghi nhận Tạm hoãn (Deferred) vì lý do sức khỏe. Cảm ơn tấm lòng của bạn!',
+                'Attendance',
+                '/volunteer/dashboard'
+            );
+        }
+
+        $this->auditModel->log((int)$actorUser['id'], 'UPDATE_BLOOD_APPOINTMENT', 'BloodDonationAppointment', $appointmentId, [
+            'status' => $appt['status'],
+        ], [
+            'status' => $status,
+            'staff' => $staffName,
+            'volume_ml' => $finalVolume,
+            'note' => $note,
+        ]);
+
+        return [
+            'appointment_id' => $appointmentId,
+            'registration_id' => (int)$appt['registration_id'],
+            'status' => $status,
+            'donation_volume_ml' => $finalVolume,
         ];
     }
 
@@ -422,7 +452,7 @@ class AttendanceService
         }
         $org = $this->orgModel->findByOwnerUserId((int)$actorUser['id']);
         if (!$org || (int)$org['id'] !== $eventOrganizationId) {
-            throw new \RuntimeException('Bạn không có quyền điểm danh hoặc duyệt giờ cho sự kiện của tổ chức khác.');
+            throw new \RuntimeException('Bạn không có quyền điểm danh hoặc quản lý danh sách cho sự kiện của tổ chức khác.');
         }
     }
 }

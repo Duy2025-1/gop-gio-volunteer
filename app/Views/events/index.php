@@ -55,7 +55,7 @@
                 <select name="sort" class="form-select form-select-sm">
                     <option value="upcoming" <?= $filters['sort'] === 'upcoming' ? 'selected' : '' ?>>Sắp diễn ra</option>
                     <option value="popular" <?= $filters['sort'] === 'popular' ? 'selected' : '' ?>>Nhiều đăng ký</option>
-                    <option value="hours" <?= $filters['sort'] === 'hours' ? 'selected' : '' ?>>Số giờ cao</option>
+                    <option value="newest" <?= $filters['sort'] === 'newest' ? 'selected' : '' ?>>Mới đăng tải</option>
                 </select>
             </div>
             <div class="col-6 col-md-12 col-lg-1 d-flex gap-1">
@@ -96,7 +96,7 @@
                                 </span>
                             </div>
                             <div class="position-absolute top-0 end-0 m-2">
-                                <?= status_badge_Event($ev['status']) ?>
+                                <?= status_badge_Event($ev['status'], $ev) ?>
                             </div>
                         </div>
                         <div class="p-3 d-flex flex-column flex-grow-1">
@@ -122,15 +122,21 @@
                             <div class="mt-auto pt-3 border-top">
                                 <div class="d-flex justify-content-between small mb-1">
                                     <span>Đã đăng ký: <strong><?= $regV ?>/<?= $maxV ?></strong></span>
-                                    <span class="<?= $remaining > 0 ? 'text-success' : 'text-danger' ?> fw-medium">
-                                        <?= $remaining > 0 ? 'Còn ' . $remaining . ' chỗ' : 'Hết chỗ trống' ?>
-                                    </span>
+                                    <?php if (is_event_ended($ev)): ?>
+                                        <span class="text-muted fw-medium">Đã kết thúc</span>
+                                    <?php elseif (is_registration_closed($ev)): ?>
+                                        <span class="text-warning fw-medium">Hết hạn đăng ký</span>
+                                    <?php else: ?>
+                                        <span class="<?= $remaining > 0 ? 'text-success' : 'text-danger' ?> fw-medium">
+                                            <?= $remaining > 0 ? 'Còn ' . $remaining . ' chỗ' : 'Hết chỗ trống' ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="gg-progress mb-3">
                                     <div class="gg-progress-bar" style="width: <?= $pct ?>%;"></div>
                                 </div>
                                 <div class="d-flex justify-content-between align-items-center">
-                                    <span class="small text-muted">Định mức: <strong class="text-dark"><?= number_format((float)$ev['max_hours'], 1) ?> giờ</strong></span>
+                                    <span class="small text-muted">Hạn ĐK: <strong class="text-dark"><?= format_date($ev['registration_deadline']) ?></strong></span>
                                     <a href="/events/<?= (int)$ev['id'] ?>" class="btn btn-gg-primary btn-sm">
                                         Xem chi tiết
                                     </a>

@@ -87,8 +87,46 @@ function slugify(string $text): string
     return trim((string)$text, '-') ?: 'su-kien-' . time();
 }
 
-function status_badge_Event(string $status): string
+function is_event_ended(array $event): bool
 {
+    $status = (string)($event['status'] ?? '');
+    if (in_array($status, ['Completed', 'Cancelled'], true)) {
+        return true;
+    }
+    $endTime = (string)($event['end_time'] ?? '');
+    if ($endTime !== '' && ($endTs = strtotime($endTime)) !== false && $endTs < time()) {
+        return true;
+    }
+    return false;
+}
+
+function is_registration_closed(array $event): bool
+{
+    if (is_event_ended($event)) {
+        return true;
+    }
+    $status = (string)($event['status'] ?? '');
+    if (!in_array($status, ['Published', 'Approved', 'Ongoing', 'approved'], true)) {
+        return true;
+    }
+    $deadline = (string)($event['registration_deadline'] ?? '');
+    if ($deadline !== '' && ($dlTs = strtotime($deadline)) !== false && $dlTs < time()) {
+        return true;
+    }
+    return false;
+}
+
+function status_badge_Event(string $status, ?array $event = null): string
+{
+    if ($event !== null && in_array($status, ['Published', 'Approved', 'Ongoing', 'approved'], true)) {
+        if (is_event_ended($event)) {
+            return '<span class="gg-badge badge-neutral">Đã kết thúc</span>';
+        }
+        if ($status !== 'Ongoing' && is_registration_closed($event)) {
+            return '<span class="gg-badge badge-warning">Hết hạn đăng ký</span>';
+        }
+    }
+
     $map = [
         'Draft' => ['Nháp', 'badge-neutral'],
         'Pending' => ['Chờ duyệt', 'badge-warning'],
@@ -117,18 +155,19 @@ function status_badge_registration(string $status): string
     return '<span class="gg-badge ' . $cls . '">' . e($label) . '</span>';
 }
 
-function volunteer_rank_badge(float $hours): array
+function volunteer_rank_badge(float|int $attendedEvents): array
 {
-    if ($hours >= 50) {
-        return ['name' => 'Điều phối viên nòng cốt', 'icon' => 'award', 'color' => '#B45309', 'next' => 100];
+    $count = (int)$attendedEvents;
+    if ($count >= 15) {
+        return ['name' => 'Thành viên nòng cốt', 'icon' => 'award', 'color' => '#B45309', 'next' => 25];
     }
-    if ($hours >= 20) {
-        return ['name' => 'Tình nguyện viên tích cực', 'icon' => 'medal', 'color' => '#15803D', 'next' => 50];
+    if ($count >= 8) {
+        return ['name' => 'Tình nguyện viên tích cực', 'icon' => 'medal', 'color' => '#15803D', 'next' => 15];
     }
-    if ($hours >= 5) {
-        return ['name' => 'Thành viên gắn kết', 'icon' => 'check-circle-2', 'color' => '#16A34A', 'next' => 20];
+    if ($count >= 3) {
+        return ['name' => 'Thành viên gắn kết', 'icon' => 'check-circle-2', 'color' => '#16A34A', 'next' => 8];
     }
-    return ['name' => 'Tình nguyện viên mới', 'icon' => 'sprout', 'color' => '#16A34A', 'next' => 5];
+    return ['name' => 'Tình nguyện viên mới', 'icon' => 'sprout', 'color' => '#16A34A', 'next' => 3];
 }
 
 function lucide_name(string $iconName): string

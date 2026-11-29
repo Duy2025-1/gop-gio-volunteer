@@ -47,8 +47,8 @@
                             <div><strong>Email:</strong> <?= e($org['contact_email']) ?></div>
                         </div>
                         <div class="d-flex justify-content-between align-items-center pt-3 border-top small">
-                            <span>Đã tổ chức: <strong class="text-dark"><?= (int)$org['total_events'] ?> chương trình</strong></span>
-                            <span class="fw-semibold" style="color:#15803D;"><?= number_format((float)$org['total_hours'], 1) ?> giờ xác nhận</span>
+                            <span>Quảng bá: <strong class="text-dark"><?= (int)$org['total_events'] ?> chương trình</strong></span>
+                            <span class="fw-semibold" style="color:#15803D;"><?= (int)($org['total_attended'] ?? 0) ?> lượt tham gia</span>
                             <a href="/organizations/<?= (int)$org['id'] ?>" class="btn btn-gg-ghost btn-sm py-1 px-2">Hồ sơ &rarr;</a>
                         </div>
                     </article>

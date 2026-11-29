@@ -43,8 +43,8 @@ class Organization extends BaseModel
     public function getAll(string $search = '', string $verificationStatus = ''): array
     {
         $sql = "SELECT o.*, u.full_name AS owner_name, u.email AS owner_email,
-                       (SELECT COUNT(*) FROM events e WHERE e.organization_id = o.id) AS total_events,
-                       COALESCE((SELECT SUM(vh.hours) FROM volunteer_hours vh INNER JOIN events ev ON ev.id = vh.event_id WHERE ev.organization_id = o.id AND vh.status = 'Approved'), 0) AS total_hours
+                       (SELECT COUNT(*) FROM events e WHERE e.organization_id = o.id AND e.status IN ('Published','Ongoing','Completed')) AS total_events,
+                       (SELECT COUNT(*) FROM registrations r INNER JOIN events ev ON ev.id = r.event_id WHERE ev.organization_id = o.id AND r.status = 'Attended') AS total_attended
                 FROM organizations o
                 INNER JOIN users u ON u.id = o.owner_user_id
                 WHERE 1=1";

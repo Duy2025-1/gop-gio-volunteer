@@ -39,8 +39,7 @@ class EventService
                   ->required('end_time', 'Thời gian kết thúc')
                   ->required('location', 'Địa điểm tổ chức')
                   ->required('max_volunteers', 'Số lượng tình nguyện viên tối đa')
-                  ->numericMin('max_volunteers', 1, 'Số lượng tình nguyện viên tối đa')
-                  ->numericMin('max_hours', 0.5, 'Số giờ tình nguyện tối đa');
+                  ->numericMin('max_volunteers', 1, 'Số lượng tình nguyện viên tối đa');
 
         if ($validator->fails()) {
             throw new \InvalidArgumentException($validator->firstError());
@@ -89,7 +88,7 @@ class EventService
             'province' => $input['province'] ?? 'TP. Hồ Chí Minh',
             'map_url' => $input['map_url'] ?? null,
             'max_volunteers' => (int)$input['max_volunteers'],
-            'max_hours' => (float)($input['max_hours'] ?? 4.0),
+            'max_hours' => isset($input['max_hours']) && is_numeric($input['max_hours']) ? max(0.0, (float)$input['max_hours']) : 0.0,
             'benefits' => $input['benefits'] ?? null,
             'guidelines' => $input['guidelines'] ?? null,
             'medical_unit' => $input['medical_unit'] ?? null,
@@ -225,6 +224,9 @@ class EventService
         }
 
         $allowedTransitions = ['Pending', 'Ongoing', 'Completed', 'Cancelled'];
+        if ($event['status'] === 'Ongoing') {
+            $allowedTransitions[] = 'Published';
+        }
         if (!in_array($newState, $allowedTransitions, true) && $actorUser['role_slug'] !== 'admin') {
             throw new \InvalidArgumentException('Trạng thái chuyển đổi không hợp lệ.');
         }

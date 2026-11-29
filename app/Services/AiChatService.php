@@ -49,7 +49,7 @@ class AiChatService
                 'Làm sao để đăng ký tham gia tình nguyện?',
                 'Làm sao để điểm danh bằng mã QR?',
                 'Tôi có thể xem lịch sử hoạt động tình nguyện ở đâu?',
-                'Làm thế nào để nhận giấy chứng nhận?',
+                'Quy định về giấy chứng nhận khi tham gia sự kiện như thế nào?',
                 'Hiện tại có những chương trình tình nguyện nào?',
             ],
             'max_message_length' => $this->maxMessageLength,
@@ -101,7 +101,7 @@ class AiChatService
             $replyText = "Vì lý do **bảo mật và quyền riêng tư**, Gió AI không được phép truy cập hoặc cung cấp mật khẩu, mã token hay thông tin cá nhân (email, số điện thoại, lịch sử hoạt động) của tài khoản khác.\n\nBạn chỉ có thể tra cứu các thông tin sự kiện công khai hoặc thông tin cá nhân của chính tài khoản bạn đang đăng nhập thôi nhé!";
             $providerUsed = 'security-guard';
         } elseif (!empty($context['intent']['is_mutation_attempt'])) {
-            $replyText = "Mình là **Gió AI – Trợ lý tư vấn & tra cứu thông tin**, mình không có quyền tự ý thay đổi dữ liệu hệ thống, xóa sự kiện, khóa tài khoản hay tự động cộng giờ tình nguyện.\n\nNếu bạn là **Ban tổ chức** hoặc **Quản trị viên**, vui lòng thực hiện các thao tác này trực tiếp tại **Bảng điều khiển** (`/organizer/dashboard` hoặc `/admin/dashboard`) nhé!";
+            $replyText = "Mình là **Gió AI – Trợ lý tư vấn & tra cứu thông tin**, mình không có quyền tự ý thay đổi dữ liệu hệ thống, xóa sự kiện, khóa tài khoản hay điểm danh thay Ban tổ chức.\n\nNếu bạn là **Ban tổ chức** hoặc **Quản trị viên**, vui lòng thực hiện các thao tác này trực tiếp tại **Bảng điều khiển** (`/organizer/dashboard` hoặc `/admin/dashboard`) nhé!";
             $providerUsed = 'security-guard';
         } else {
             // 6. Ưu tiên gọi AI API thực tế (Gemini API hoặc OpenAI API) nếu đã cấu hình API Key hợp lệ
@@ -392,24 +392,23 @@ class AiChatService
         // 1. Xử lý câu hỏi về thông tin cá nhân / lịch sử hoạt động
         if (!empty($intent['is_personal_query'])) {
             if (!$isAuthenticated || $personal === null) {
-                return "Để xem **lịch sử hoạt động tình nguyện**, số giờ đã tích lũy, mã QR điểm danh hoặc tải giấy chứng nhận cá nhân, bạn cần đăng nhập vào tài khoản trước nhé!\n\n"
+                return "Để xem **lịch sử hoạt động tình nguyện**, trạng thái đăng ký và mã QR điểm danh cá nhân, bạn cần đăng nhập vào tài khoản trước nhé!\n\n"
                     . "1. Truy cập trang **Đăng nhập** tại `/login`.\n"
                     . "2. Sau khi đăng nhập, nhấn vào tên của bạn ở góc trên bên phải và chọn **Bảng điều khiển** (`/volunteer/dashboard`).\n\n"
-                    . "Tại đó bạn sẽ thấy toàn bộ các sự kiện đã đăng ký, trạng thái duyệt giờ và file PDF chứng nhận của mình!";
+                    . "Tại đó bạn sẽ thấy toàn bộ các sự kiện đã đăng ký, mã QR và lịch sử điểm danh có mặt của mình!";
             }
 
             if ($personal['role_slug'] === 'volunteer') {
                 $vs = $personal['volunteer_stats'] ?? [];
                 $regs = $personal['registrations'] ?? [];
-                $certs = $personal['certificates'] ?? [];
 
                 $lines = [
                     "Chào **{$personal['full_name']}**! Mình vừa tra cứu dữ liệu hồ sơ Tình nguyện viên của bạn trên hệ thống:",
                     "",
-                    "- **Tổng giờ tình nguyện đã duyệt:** **{$vs['total_approved_hours']} giờ**",
-                    "- **Sự kiện đã hoàn thành điểm danh:** **{$vs['events_attended']} sự kiện**",
-                    "- **Đăng ký đang hoạt động:** **{$vs['active_registrations']}** (Đang chờ Waitlist: **{$vs['waitlisted_count']}**)",
-                    "- **Giấy chứng nhận đã cấp:** **{$vs['certificates_count']} chứng nhận**",
+                    "- **Sự kiện đã điểm danh có mặt:** **{$vs['events_attended']} sự kiện**",
+                    "- **Lịch hoạt động sắp tới:** **{$vs['upcoming_events']} sự kiện**",
+                    "- **Đang trong Danh sách chờ (Waitlist):** **{$vs['waitlisted_count']}**",
+                    "- **Lần hiến máu đã ghi nhận:** **{$vs['blood_donations_count']} lần**",
                 ];
 
                 if (!empty($regs)) {
@@ -418,20 +417,13 @@ class AiChatService
                         $num = $idx + 1;
                         $statusVi = match ($r['status']) {
                             'Confirmed' => 'Đã xác nhận chỗ (Confirmed)',
-                            'Attended' => 'Đã hoàn thành điểm danh (Attended)',
+                            'Attended' => 'Đã điểm danh có mặt (Attended)',
+                            'Absent' => 'Vắng mặt (Absent)',
                             'Waitlisted' => 'Đang trong Danh sách chờ (Vị trí #' . ($r['waitlist_position'] ?? 1) . ')',
                             'Cancelled' => 'Đã hủy',
                             default => $r['status'],
                         };
-                        $hrText = $r['approved_hours'] !== null ? " – Giờ: **{$r['approved_hours']}h** ({$r['hours_status']})" : "";
-                        $lines[] = "{$num}. **{$r['event_title']}** ({$r['start_time']}) – Trạng thái: *{$statusVi}*{$hrText}";
-                    }
-                }
-
-                if (!empty($certs)) {
-                    $lines[] = "\n**Giấy chứng nhận của bạn:**";
-                    foreach ($certs as $c) {
-                        $lines[] = "- Mã **{$c['certificate_code']}** ({$c['event_title']} – {$c['hours_confirmed']} giờ) | Tải PDF tại: `{$c['download_url']}`";
+                        $lines[] = "{$num}. **{$r['event_title']}** ({$r['start_time']}) – Trạng thái: *{$statusVi}*";
                     }
                 }
 
@@ -439,7 +431,7 @@ class AiChatService
                 return implode("\n", $lines);
             }
 
-            return "Chào **{$personal['full_name']}**! Bạn đang đăng nhập với vai trò **{$personal['role_name']}**. Bạn có thể quản lý toàn bộ hoạt động và xem báo cáo chi tiết tại **Bảng điều khiển** (`{$personal['dashboard_url']}`) nhé!";
+            return "Chào **{$personal['full_name']}**! Bạn đang đăng nhập với vai trò **{$personal['role_name']}**. Bạn có thể quản lý chương trình quảng bá, điểm danh và xuất danh sách tình nguyện viên tại **Bảng điều khiển** (`{$personal['dashboard_url']}`) nhé!";
         }
 
         // 2. Xử lý câu hỏi nối tiếp (Follow-up) tham chiếu tới sự kiện ở câu trả lời trước
@@ -460,7 +452,6 @@ class AiChatService
                     . "- **Hạn đăng ký:** {$targetEvent['deadline']}\n"
                     . "- **Địa điểm:** {$targetEvent['location']}\n"
                     . "- **Tình trạng chỗ:** **{$targetEvent['registration_state']}** (Đã đăng ký: {$targetEvent['registered_count']}/{$targetEvent['max_volunteers']})\n"
-                    . "- **Số giờ tình nguyện tối đa:** {$targetEvent['max_hours']} giờ\n"
                     . "- **Xem chi tiết & Đăng ký tại:** `{$targetEvent['url']}`";
             }
         }
@@ -473,7 +464,7 @@ class AiChatService
 
             $_SESSION['gio_ai_last_events'] = array_values($bloodEvents);
             $lines = [
-                "Hiện tại trên hệ thống **Góp Gió Volunteer** đang có **" . count($bloodEvents) . " chương trình Hiến máu nhân đạo** trong cơ sở dữ liệu:",
+                "Hiện tại trên hệ thống **Góp Gió Volunteer** đang có **" . count($bloodEvents) . " chương trình Hiến máu nhân đạo** được các đơn vị quảng bá:",
                 ""
             ];
 
@@ -483,11 +474,11 @@ class AiChatService
                 $lines[] = "   - **Đơn vị tổ chức:** {$ev['organization']}";
                 $lines[] = "   - **Thời gian:** {$ev['start_time']} – {$ev['end_time']}";
                 $lines[] = "   - **Địa điểm:** {$ev['location']}";
-                $lines[] = "   - **Trạng thái đăng ký:** {$ev['registration_state']} (Tối đa {$ev['max_hours']} giờ tình nguyện)";
+                $lines[] = "   - **Trạng thái đăng ký:** {$ev['registration_state']}";
                 $lines[] = "   - **Chi tiết & Đặt lịch ca hiến máu:** `{$ev['url']}`";
             }
 
-            $lines[] = "\nKhi đăng ký sự kiện hiến máu, bạn có thể chọn khung giờ (**Ca 1: 07:30 - 09:00**, **Ca 2: 09:00 - 10:30**, **Ca 3: 10:30 - 11:30**) và xem thêm thông tin tại chuyên trang `/blood-donation` nhé!";
+            $lines[] = "\nKhi đăng ký sự kiện hiến máu, bạn có thể chọn khung giờ tại chuyên trang `/blood-donation`. Lưu ý: việc khám sàng lọc và cấp giấy chứng nhận hiến máu sẽ do bác sĩ và đơn vị y tế thực hiện trực tiếp tại điểm tiếp nhận!";
             return implode("\n", $lines);
         }
 
@@ -495,10 +486,9 @@ class AiChatService
         if (!empty($intent['is_event_query']) && (empty($intent['is_registration_guide']) || mb_strpos($lower, 'những chương trình') !== false || mb_strpos($lower, 'sự kiện nào') !== false)) {
             $eventsToShow = !empty($matchedEvents) ? $matchedEvents : $allEvents;
 
-            // Nếu người dùng hỏi một chủ đề cụ thể mà không khớp sự kiện nào
             if (empty($matchedEvents) && $this->hasSpecificUnmatchedKeyword($lower)) {
                 return "Hiện tại hệ thống **chưa có sự kiện nào khớp với từ khóa hoặc địa điểm bạn vừa tìm** trong cơ sở dữ liệu.\n\n"
-                    . "Tuy nhiên, bạn có thể tham khảo **" . count($allEvents) . " chương trình tình nguyện & hiến máu** đang có trên hệ thống tại trang `/events`, hoặc hỏi mình về các hoạt động tại **TP. Hồ Chí Minh** (như Hiến máu nhân đạo, Làm sạch kênh rạch Sài Gòn Xanh, Trồng rừng ngập mặn Cần Giờ, Bếp ăn thiện nguyện, Lớp học vùng ven) nhé!";
+                    . "Tuy nhiên, bạn có thể tham khảo **" . count($allEvents) . " chương trình tình nguyện & hiến máu** đang có trên hệ thống tại trang `/events` nhé!";
             }
 
             if (empty($eventsToShow)) {
@@ -509,18 +499,18 @@ class AiChatService
             $displayList = array_slice($eventsToShow, 0, 6);
 
             $header = !empty($matchedEvents)
-                ? "Mình tìm thấy **" . count($matchedEvents) . " sự kiện phù hợp** trong cơ sở dữ liệu Góp Gió Volunteer:"
-                : "Hiện tại hệ thống **Góp Gió Volunteer** đang có **" . count($allEvents) . " chương trình tình nguyện & hiến máu** thực tế (dưới đây là các chương trình tiêu biểu):";
+                ? "Mình tìm thấy **" . count($matchedEvents) . " sự kiện phù hợp** đang được quảng bá trên Góp Gió Volunteer:"
+                : "Hiện tại nền tảng **Góp Gió Volunteer** đang quảng bá **" . count($allEvents) . " chương trình tình nguyện & hiến máu** từ các đơn vị tổ chức:";
 
             $lines = [$header, ""];
             foreach ($displayList as $idx => $ev) {
                 $num = $idx + 1;
                 $lines[] = "{$num}. **{$ev['title']}** *({$ev['category']})*";
-                $lines[] = "   - **Ban tổ chức:** {$ev['organization']}";
+                $lines[] = "   - **Đơn vị tổ chức:** {$ev['organization']}";
                 $lines[] = "   - **Thời gian:** {$ev['start_time']} – {$ev['end_time']}";
                 $lines[] = "   - **Địa điểm:** {$ev['location']}";
-                $lines[] = "   - **Tình trạng:** **{$ev['registration_state']}** | Ghi nhận tối đa **{$ev['max_hours']} giờ**";
-                $lines[] = "   - **Link đăng ký:** `{$ev['url']}`";
+                $lines[] = "   - **Tình trạng:** **{$ev['registration_state']}**";
+                $lines[] = "   - **Link xem chi tiết & đăng ký:** `{$ev['url']}`";
             }
 
             $lines[] = "\nBạn muốn xem chi tiết hơn về sự kiện nào (ví dụ: *\"Sự kiện đầu tiên còn bao nhiêu chỗ?\"*) hay muốn mình hướng dẫn cách đăng ký không?";
@@ -529,43 +519,38 @@ class AiChatService
 
         // 5. Hướng dẫn quy trình đăng ký tham gia tình nguyện & Waitlist
         if (!empty($intent['is_registration_guide'])) {
-            return "Chào bạn! Rất vui vì bạn muốn tham gia cùng **Góp Gió Volunteer**. ❤️\n\n"
+            return "Chào bạn! Rất vui vì bạn muốn tham gia cùng **Góp Gió Volunteer**. 🌱\n\n"
                 . "Bạn có thể đăng ký tham gia hoạt động tình nguyện theo **4 bước đơn giản** sau:\n\n"
                 . "1. **Đăng nhập tài khoản:** Truy cập `/login` (hoặc tạo tài khoản Tình nguyện viên mới tại `/register`).\n"
-                . "2. **Chọn chương trình:** Vào mục **Hoạt động** (`/events`) hoặc **Hiến máu** (`/blood-donation`) để lọc sự kiện theo lĩnh vực, thời gian và địa điểm.\n"
-                . "3. **Nhấn Đăng ký tham gia:** Mở trang chi tiết sự kiện và bấm nút **Đăng ký tham gia**.\n"
+                . "2. **Chọn chương trình:** Vào mục **Hoạt động** (`/events`) hoặc **Hiến máu** (`/blood-donation`) để xem các sự kiện do các đơn vị tổ chức quảng bá.\n"
+                . "3. **Nhấn Đăng ký tham gia:** Đọc kỹ yêu cầu & quy định riêng của đơn vị rồi bấm nút **Đăng ký tham gia**.\n"
                 . "4. **Nhận mã QR điểm danh:**\n"
                 . "   - Nếu sự kiện **còn chỗ**: Bạn được xác nhận ngay (`Confirmed`) và hệ thống tự động cấp **Mã QR cá nhân** trong `/volunteer/dashboard`.\n"
-                . "   - Nếu sự kiện **đã đủ số lượng**: Hệ thống tự động xếp bạn vào **Danh sách chờ (`Waitlist`)** theo thứ tự ưu tiên. Ngay khi có người hủy đăng ký, hệ thống sẽ **tự động đôn người chờ #1 lên chính thức** và gửi thông báo cho bạn!";
+                . "   - Nếu sự kiện **đã đủ số lượng**: Hệ thống tự động xếp bạn vào **Danh sách chờ (`Waitlist`)**. Ngay khi có người hủy, hệ thống sẽ **tự động đôn người chờ #1 lên chính thức** và gửi thông báo cho bạn!";
         }
 
-        // 6. Hướng dẫn quy trình Điểm danh bằng mã QR (QR Attendance)
+        // 6. Hướng dẫn quy trình Điểm danh tham gia & Xuất danh sách
         if (!empty($intent['is_qr_attendance_guide'])) {
-            return "Quy trình **Điểm danh bằng mã QR (QR Attendance)** trên Góp Gió Volunteer hoạt động như sau:\n\n"
-                . "1. **Lấy mã QR cá nhân:** Sau khi đăng ký sự kiện thành công (`Confirmed`), bạn vào **Bảng điều khiển Tình nguyện viên** (`/volunteer/dashboard`), bấm nút **Mã QR Điểm danh** tại sự kiện đó để mở mã QR của riêng bạn.\n"
-                . "2. **Quét QR Check-in khi đến sự kiện:** Tại địa điểm tổ chức, Ban tổ chức dùng trình quét Camera (`/organizer/events/{id}/scanner`) để quét mã QR của bạn ghi nhận thời gian **Check-in** (hệ thống có cơ chế chống quét trùng lặp 2 lần).\n"
-                . "3. **Quét QR Check-out khi hoàn thành:** Khi kết thúc ca tình nguyện, Ban tổ chức quét mã lần nữa để **Check-out**.\n"
-                . "4. **Tự động tính giờ:** Hệ thống tự động tính số giờ tham gia theo công thức `(Check-out - Check-in) / 3600` (không vượt quá số giờ tối đa của sự kiện) và chuyển sang chờ Ban tổ chức xác nhận duyệt giờ!";
+            return "Quy trình **Điểm danh tham gia sự kiện** trên **Góp Gió Volunteer** rất đơn giản (1 bước duy nhất, không cần Check-in/Check-out phức tạp):\n\n"
+                . "1. **Tình nguyện viên lấy mã QR cá nhân:** Sau khi đăng ký thành công (`Confirmed`), mở `/volunteer/dashboard` hoặc trang chi tiết sự kiện để lấy mã QR riêng của bạn.\n"
+                . "2. **Ban tổ chức điểm danh có mặt:** Tại ngày diễn ra sự kiện, Ban tổ chức mở **Trạm Điểm danh** (`/organizer/events/{id}/scanner`) quét mã QR bằng Camera hoặc bấm **Có mặt / Vắng mặt** thủ công (hệ thống tự chặn quét sớm trước giờ sự kiện, chặn quét nhầm sự kiện khác và chặn quét trùng lặp).\n"
+                . "3. **Xuất danh sách tình nguyện viên (Excel .xlsx):** Ban tổ chức xuất tệp Excel danh sách đã tham gia để lưu trữ nội bộ và làm căn cứ xét quyền lợi / chứng nhận theo quy định riêng của đơn vị.";
         }
 
-        // 7. Hướng dẫn về Giờ tình nguyện & Giấy chứng nhận PDF
-        if (!empty($intent['is_hours_certificate_guide'])) {
-            return "Về **Giờ tình nguyện và Giấy chứng nhận điện tử (PDF)** trên Góp Gió Volunteer:\n\n"
-                . "1. **Điều kiện nhận chứng nhận:**\n"
-                . "   - Bạn đã tham gia sự kiện và hoàn tất điểm danh **Check-in & Check-out** (trạng thái `Attended`).\n"
-                . "   - Số giờ tình nguyện của bạn tại sự kiện đó đã được Ban tổ chức hoặc Quản trị viên xác nhận **Đã duyệt (`Approved`)**.\n"
-                . "2. **Cách tải Giấy chứng nhận PDF:**\n"
-                . "   - Sau khi Ban tổ chức nhấn **Cấp chứng nhận**, hệ thống tự động tạo file **Chứng nhận PDF tiếng Việt** kèm mã QR và mã xác minh duy nhất (`verification_code`).\n"
-                . "   - Bạn truy cập **Bảng điều khiển Tình nguyện viên** (`/volunteer/dashboard`), kéo tới mục **Chứng nhận điện tử** và nhấn **Tải PDF**.\n"
-                . "3. **Xác minh chứng nhận công khai:**\n"
-                . "   - Nhà trường hoặc đơn vị tuyển dụng có thể kiểm tra tính hợp lệ của chứng nhận bất cứ lúc nào tại trang **Tra cứu chứng nhận** (`/certificate/verify`).";
+        // 7. Giải đáp về Giấy chứng nhận & Định vị nền tảng quảng bá
+        if (!empty($intent['is_certificate_policy_guide'])) {
+            return "Về **Giấy chứng nhận / Chứng chỉ tham gia tình nguyện**:\n\n"
+                . "- **Góp Gió Volunteer** chỉ đóng vai trò là **nền tảng trung gian quảng bá sự kiện** của các câu lạc bộ và đơn vị tổ chức, hỗ trợ tiếp nhận đăng ký, điểm danh tham gia và xuất tệp Excel (.xlsx) danh sách tình nguyện viên.\n"
+                . "- **Nền tảng không tự xuất hay cấp phát giấy chứng nhận/chứng chỉ thay cho các đơn vị.**\n"
+                . "- Mỗi **Đơn vị tổ chức** sẽ có **quy tắc tham gia, tiêu chí đánh giá và mẫu giấy chứng nhận riêng**.\n"
+                . "- Bạn hãy xem mục **Quyền lợi & quy định riêng của đơn vị** trên trang chi tiết sự kiện (`/events/{id}`) hoặc liên hệ trực tiếp điều phối viên của đơn vị tổ chức để biết cách nhận giấy chứng nhận sau khi hoàn thành sự kiện nhé!";
         }
 
         // 8. Hỏi về Đơn vị tổ chức
         if (!empty($intent['is_organization_query'])) {
             $orgs = $public['organizations'] ?? [];
             $lines = [
-                "Hiện tại trên nền tảng **Góp Gió Volunteer** có **" . count($orgs) . " Đơn vị tổ chức / Câu lạc bộ** đang hoạt động:",
+                "Hiện tại trên nền tảng **Góp Gió Volunteer** có **" . count($orgs) . " Đơn vị tổ chức / Câu lạc bộ** đang quảng bá hoạt động:",
                 ""
             ];
             foreach ($orgs as $idx => $org) {
@@ -580,25 +565,25 @@ class AiChatService
         if (!empty($intent['is_leaderboard_query'])) {
             $topVols = $public['top_volunteers'] ?? [];
             $lines = [
-                "Dưới đây là **Top Tình nguyện viên tiêu biểu** trên **Bảng xếp hạng Góp Gió Volunteer** (tính theo số giờ tình nguyện đã được duyệt thực tế trong CSDL):",
+                "Dưới đây là **Top Tình nguyện viên tích cực** trên **Bảng xếp hạng Góp Gió Volunteer** (tính theo số hoạt động đã được Ban tổ chức điểm danh có mặt thực tế):",
                 ""
             ];
             foreach ($topVols as $idx => $v) {
                 $rank = $idx + 1;
-                $lines[] = "{$rank}. **{$v['full_name']}** – **{$v['confirmed_hours']} giờ** ({$v['events_attended']} hoạt động hoàn thành)";
+                $lines[] = "{$rank}. **{$v['full_name']}** – **{$v['events_attended']} sự kiện** đã tham gia";
             }
-            $lines[] = "\nBạn có thể xem bảng vinh danh theo Tháng, Năm và Toàn thời gian tại `/leaderboard` nhé!";
+            $lines[] = "\nBạn có thể xem bảng ghi nhận theo Tháng, Năm và Toàn thời gian tại `/leaderboard` nhé!";
             return implode("\n", $lines);
         }
 
         // 10. Chào hỏi / giới thiệu chung
         $stats = $public['community_stats'] ?? [];
         return "Chào bạn! Mình là **Gió AI – Trợ lý tình nguyện viên** của nền tảng **Góp Gió Volunteer** (*\"Một hành động nhỏ – Ngàn giá trị lớn\"*). 🌱\n\n"
-            . "Hiện tại cộng đồng Góp Gió đang có **{$stats['total_volunteers']} tình nguyện viên**, **{$stats['total_organizations']} đơn vị tổ chức** và **{$stats['total_events']} sự kiện** với tổng cộng **{$stats['total_hours']} giờ tình nguyện** đã được ghi nhận.\n\n"
+            . "Góp Gió Volunteer là **nền tảng quảng bá và kết nối các sự kiện tình nguyện của các đơn vị tổ chức**, hiện có **{$stats['total_volunteers']} tình nguyện viên**, **{$stats['total_organizations']} đơn vị tổ chức** và **{$stats['total_events']} sự kiện** với **{$stats['total_participations']} lượt tham gia đã điểm danh**.\n\n"
             . "Mình có thể hỗ trợ bạn:\n"
-            . "- Tra cứu **danh sách sự kiện tình nguyện** (`/events`) và **lịch hiến máu nhân đạo** (`/blood-donation`) thực tế từ hệ thống.\n"
-            . "- Hướng dẫn **đăng ký tham gia**, cơ chế **Danh sách chờ tự động (Waitlist)** và **Điểm danh bằng mã QR**.\n"
-            . "- Giải đáp về cách tính **giờ tình nguyện** và tải **Giấy chứng nhận PDF** (`/certificate/verify`).\n\n"
+            . "- Tra cứu **danh sách sự kiện tình nguyện** (`/events`) và **lịch hiến máu nhân đạo** (`/blood-donation`) thực tế từ các đơn vị.\n"
+            . "- Hướng dẫn **đăng ký tham gia**, cơ chế **Danh sách chờ tự động (Waitlist)** và **Điểm danh tham gia bằng mã QR**.\n"
+            . "- Giải đáp về vai trò nền tảng và quy định nhận chứng nhận từ từng đơn vị tổ chức (`/about`).\n\n"
             . "Bạn đang quan tâm đến hoạt động nào, cứ nhắn cho mình biết nhé!";
     }
 

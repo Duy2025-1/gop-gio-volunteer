@@ -54,13 +54,13 @@
         <div class="col-6 col-md">
             <div class="gg-stats-item">
                 <div class="gg-stats-number"><?= (int)$stats['total_attended'] ?></div>
-                <div class="gg-stats-label">Lượt tham gia thực tế</div>
+                <div class="gg-stats-label">Đã điểm danh có mặt</div>
             </div>
         </div>
         <div class="col-12 col-md">
             <div class="gg-stats-item">
-                <div class="gg-stats-number"><?= number_format((float)$stats['total_hours'], 1) ?> giờ</div>
-                <div class="gg-stats-label">Tổng giờ đã xác nhận</div>
+                <div class="gg-stats-number"><?= (int)($stats['total_absent'] ?? 0) ?></div>
+                <div class="gg-stats-label">Vắng mặt</div>
             </div>
         </div>
     </div>
@@ -126,7 +126,7 @@
                                                 <span class="gg-badge badge-info ms-1">+<?= (int)$ev['waitlist_count'] ?> chờ</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><?= status_badge_Event($ev['status']) ?></td>
+                                        <td><?= status_badge_Event($ev['status'], $ev) ?></td>
                                         <td class="text-end">
                                             <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
                                                 <a href="/organizer/dashboard?tab=events&event_id=<?= (int)$ev['id'] ?>" class="btn btn-gg-ghost btn-sm py-1 px-2">
@@ -135,8 +135,8 @@
                                                 <a href="/organizer/events/<?= (int)$ev['id'] ?>/scanner" class="btn btn-gg-primary btn-sm py-1 px-2">
                                                     Quét QR
                                                 </a>
-                                                <a href="/organizer/events/<?= (int)$ev['id'] ?>/export-csv" class="btn btn-gg-outline btn-sm py-1 px-2" title="Xuất danh sách CSV">
-                                                    Xuất CSV
+                                                <a href="/organizer/events/<?= (int)$ev['id'] ?>/export-csv" class="btn btn-gg-outline btn-sm py-1 px-2" title="Xuất danh sách Excel">
+                                                    Xuất Excel
                                                 </a>
                                                 <?php if (in_array($ev['status'], ['Published', 'Ongoing', 'approved'], true)): ?>
                                                     <form action="/organizer/events/<?= (int)$ev['id'] ?>/state" method="POST" class="d-inline"
@@ -164,12 +164,15 @@
                             <h3 class="h4 mb-0">Danh sách đăng ký &amp; chờ: <?= e($selectedEvent['title']) ?></h3>
                             <div class="small text-muted">Tổng số hồ sơ: <?= count($selectedEventParticipants) ?></div>
                         </div>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap gap-2">
                             <a href="/organizer/events/<?= (int)$selectedEvent['id'] ?>/scanner" class="btn btn-gg-primary btn-sm">
-                                Mở Trạm Quét QR Điểm Danh
+                                Mở Trạm Điểm Danh
                             </a>
-                            <a href="/organizer/events/<?= (int)$selectedEvent['id'] ?>/export-csv" class="btn btn-gg-outline btn-sm">
-                                Tải danh sách CSV
+                            <a href="/organizer/events/<?= (int)$selectedEvent['id'] ?>/export-csv?filter=attended" class="btn btn-gg-outline btn-sm">
+                                Xuất DS đã có mặt (Excel)
+                            </a>
+                            <a href="/organizer/events/<?= (int)$selectedEvent['id'] ?>/export-csv" class="btn btn-gg-ghost btn-sm">
+                                Xuất toàn bộ Excel
                             </a>
                         </div>
                     </div>
@@ -185,8 +188,8 @@
                                         <th>Tình nguyện viên</th>
                                         <th>Liên lạc &amp; Thông tin</th>
                                         <th>Trạng thái</th>
-                                        <th>Giờ vào / ra</th>
-                                        <th>Giờ duyệt &amp; Chứng nhận</th>
+                                        <th>Điểm danh sự kiện</th>
+                                        <th>Ghi chú đăng ký</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -213,24 +216,16 @@
                                                 <?php endif; ?>
                                             </td>
                                             <td>
-                                                <div>Vào: <?= !empty($p['check_in_time']) ? format_datetime($p['check_in_time']) : '—' ?></div>
-                                                <div>Ra: <?= !empty($p['check_out_time']) ? format_datetime($p['check_out_time']) : '—' ?></div>
-                                            </td>
-                                            <td>
-                                                <?php if (!empty($p['verified_hours'])): ?>
-                                                    <span class="fw-semibold" style="color:#15803D;"><?= number_format((float)$p['verified_hours'], 1) ?> giờ</span>
-                                                    (<?= e($p['hours_status']) ?>)
+                                                <?php if ($p['status'] === 'Attended' && !empty($p['attended_at'])): ?>
+                                                    <span class="fw-semibold text-success">Có mặt</span>
+                                                    <div class="text-muted"><?= format_datetime($p['attended_at']) ?></div>
+                                                <?php elseif ($p['status'] === 'Absent'): ?>
+                                                    <span class="text-danger fw-semibold">Vắng mặt</span>
                                                 <?php else: ?>
-                                                    <span class="text-muted">Chưa đối soát</span>
-                                                <?php endif; ?>
-                                                <?php if (!empty($p['certificate_code'])): ?>
-                                                    <div>
-                                                        <a href="/certificate/download/<?= urlencode($p['verification_code']) ?>" class="fw-medium" style="color:#15803D;">
-                                                            <?= e($p['certificate_code']) ?> (PDF)
-                                                        </a>
-                                                    </div>
+                                                    <span class="text-muted">Chưa điểm danh</span>
                                                 <?php endif; ?>
                                             </td>
+                                            <td class="text-muted"><?= e($p['motivation_note'] ?: '—') ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -244,9 +239,10 @@
         <!-- TAB 2: TẠO CHƯƠNG TRÌNH MỚI -->
         <div class="tab-pane fade <?= $activeTab === 'create' ? 'show active' : '' ?>" id="org-create">
             <div class="gg-card p-4">
-                <h2 class="h4 mb-1">Khởi tạo chương trình tình nguyện / đợt hiến máu mới</h2>
+                <h2 class="h4 mb-1">Đăng tải &amp; quảng bá chương trình tình nguyện / đợt hiến máu mới</h2>
                 <p class="small text-muted mb-4">
-                    Chương trình sau khi gửi sẽ ở trạng thái <strong>Chờ Ban quản trị phê duyệt</strong> hoặc <strong>Bản nháp</strong> trước khi mở đăng ký công khai.
+                    Chương trình sau khi gửi sẽ ở trạng thái <strong>Chờ Ban quản trị phê duyệt</strong> hoặc <strong>Bản nháp</strong> trước khi quảng bá công khai.
+                    <strong>Lưu ý:</strong> Góp Gió Volunteer chỉ hỗ trợ quảng bá, điểm danh và xuất danh sách tình nguyện viên — hãy ghi rõ quy tắc riêng và cách nhận chứng nhận của đơn vị bạn ở phần bên dưới.
                 </p>
 
                 <form action="/organizer/events/create" method="POST" enctype="multipart/form-data">
@@ -301,19 +297,15 @@
                             <input type="url" name="map_url" class="form-control form-control-sm" placeholder="https://maps.google.com/...">
                         </div>
 
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="form-label">Số lượng TNV tối đa *</label>
                             <input type="number" name="max_volunteers" class="form-control form-control-sm" value="40" min="1" required>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Định mức giờ tối đa *</label>
-                            <input type="number" step="0.5" name="max_hours" class="form-control form-control-sm" value="4.5" min="0.5" required>
-                        </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="form-label">Người phụ trách hiện trường</label>
                             <input type="text" name="contact_info" class="form-control form-control-sm" placeholder="Họ tên & SĐT liên lạc">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="form-label">Hình thức lưu</label>
                             <select name="status" class="form-select form-select-sm">
                                 <option value="Pending">Gửi chờ duyệt (Pending)</option>
@@ -332,12 +324,12 @@
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Quyền lợi tình nguyện viên</label>
-                            <textarea name="benefits" class="form-control form-control-sm" rows="2" placeholder="Cấp chứng nhận PDF, hỗ trợ nước uống và bữa ăn nhẹ..."></textarea>
+                            <label class="form-label">Quyền lợi &amp; quy định cấp chứng nhận riêng của đơn vị</label>
+                            <textarea name="benefits" class="form-control form-control-sm" rows="2" placeholder="Ghi rõ điều kiện nhận giấy chứng nhận của đơn vị, hỗ trợ nước uống, xe đưa đón..."></textarea>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Hướng dẫn điểm danh</label>
-                            <textarea name="guidelines" class="form-control form-control-sm" rows="2" placeholder="Có mặt trước 15 phút để quét QR Check-in..."></textarea>
+                            <label class="form-label">Hướng dẫn điểm danh khi tham gia</label>
+                            <textarea name="guidelines" class="form-control form-control-sm" rows="2" placeholder="Có mặt trước 15 phút để xuất trình mã QR điểm danh..."></textarea>
                         </div>
 
                         <!-- Thông tin bổ sung nếu là chương trình hiến máu -->

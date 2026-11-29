@@ -11,6 +11,7 @@ use App\Models\Notification;
 use App\Models\Organization;
 use App\Models\Registration;
 use App\Services\EventService;
+use App\Services\ExcelExportService;
 use App\Services\StatisticsService;
 
 class OrganizerController extends Controller
@@ -48,7 +49,7 @@ class OrganizerController extends Controller
             'active_events' => 0,
             'total_registrations' => 0,
             'total_attended' => 0,
-            'total_hours' => 0,
+            'total_absent' => 0,
         ];
         $verifications = [];
         $selectedEvent = null;
@@ -146,6 +147,9 @@ class OrganizerController extends Controller
         } catch (\Throwable $e) {
             Session::setFlash('error', $e->getMessage());
         }
+        if (($_POST['return_to'] ?? '') === 'scanner') {
+            $this->redirect('/organizer/events/' . $eventId . '/scanner');
+        }
         $this->redirect('/organizer/dashboard?tab=events&event_id=' . $eventId);
     }
 
@@ -168,47 +172,124 @@ class OrganizerController extends Controller
         }
 
         $participants = $this->regModel->getByEvent($eid);
-        $filename = 'danh_sach_tnv_su_kien_' . $eid . '_' . date('Ymd_His') . '.csv';
-
-        header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-
-        $out = fopen('php://output', 'w');
-        // UTF-8 BOM for Excel Vietnamese compatibility
-        fwrite($out, "\xEF\xBB\xBF");
-
-        fputcsv($out, [
-            'Mã Đăng Ký',
-            'Họ và Tên',
-            'Email',
-            'Số Điện Thoại',
-            'Nhóm Máu',
-            'Trạng Thái Đăng Ký',
-            'Giờ Check-in',
-            'Giờ Check-out',
-            'Số Giờ Tính Toán',
-            'Số Giờ Đã Duyệt',
-            'Trạng Thái Giờ',
-            'Mã Chứng Nhận',
-        ]);
-
-        foreach ($participants as $p) {
-            fputcsv($out, [
-                $p['registration_code'],
-                $p['volunteer_name'],
-                $p['volunteer_email'],
-                $p['volunteer_phone'],
-                $p['blood_type'] ?? '',
-                $p['status'],
-                $p['check_in_time'] ?? '',
-                $p['check_out_time'] ?? '',
-                $p['calculated_hours'] ?? '0',
-                $p['verified_hours'] ?? '0',
-                $p['hours_status'] ?? 'Chưa duyệt',
-                $p['certificate_code'] ?? '',
-            ]);
+        $filter = strtolower(trim((string)($_GET['filter'] ?? 'all')));
+        if ($filter === 'attended') {
+            $participants = array_values(array_filter(
+                $participants,
+                static fn(array $p): bool => ($p['status'] ?? '') === 'Attended'
+            ));
         }
 
+        $isBloodEvent = (int)($event['is_blood_donation'] ?? 0) === 1;
+        $suffix = $filter === 'attended' ? '_da_diem_danh' : '_toan_bo';
+        $baseFilename = 'danh_sach_tnv_su_kien_' . $eid . $suffix . '_' . date('Ymd_His');
+
+        $columns = [
+            ['label' => 'STT', 'width' => 7, 'align' => 'center'],
+            ['label' => 'Mã Đăng Ký', 'width' => 20, 'align' => 'center'],
+            ['label' => 'Họ và Tên', 'width' => 26, 'align' => 'left'],
+            ['label' => 'Email', 'width' => 28, 'align' => 'left'],
+            ['label' => 'Số Điện Thoại', 'width' => 17, 'align' => 'center'],
+            ['label' => 'Nhóm Máu', 'width' => 12, 'align' => 'center'],
+            ['label' => 'Liên Hệ Khẩn Cấp', 'width' => 22, 'align' => 'left'],
+            ['label' => 'Ghi Chú Đăng Ký', 'width' => 30, 'align' => 'left'],
+            ['label' => 'Trạng Thái Tham Gia', 'width' => 26, 'align' => 'center'],
+            ['label' => 'Thời Điểm Điểm Danh', 'width' => 24, 'align' => 'center'],
+            ['label' => 'Hình Thức Điểm Danh', 'width' => 21, 'align' => 'center'],
+        ];
+        if ($isBloodEvent) {
+            $columns[] = ['label' => 'Khung Giờ Hiến Máu', 'width' => 22, 'align' => 'center'];
+            $columns[] = ['label' => 'Kết Quả Hiến Máu', 'width' => 22, 'align' => 'center'];
+            $columns[] = ['label' => 'Thể Tích (ml)', 'width' => 15, 'align' => 'center'];
+        }
+
+        $rows = [];
+        foreach ($participants as $idx => $p) {
+            $statusVi = match ($p['status'] ?? '') {
+                'Attended' => 'Đã tham gia (Có mặt)',
+                'Confirmed' => 'Đã đăng ký (Chưa điểm danh)',
+                'Absent' => 'Vắng mặt',
+                'Waitlisted' => 'Danh sách chờ (Waitlist)',
+                'Cancelled' => 'Đã hủy',
+                default => (string)($p['status'] ?? ''),
+            };
+            $methodVi = match ($p['attendance_method'] ?? '') {
+                'QR' => 'Quét mã QR',
+                'Manual' => 'Điểm danh thủ công',
+                default => '',
+            };
+
+            $row = [
+                (string)($idx + 1),
+                (string)$p['registration_code'],
+                (string)$p['volunteer_name'],
+                (string)$p['volunteer_email'],
+                (string)($p['volunteer_phone'] ?? ''),
+                (string)($p['blood_type'] ?? ''),
+                (string)($p['emergency_contact'] ?? ''),
+                (string)($p['motivation_note'] ?? ''),
+                $statusVi,
+                !empty($p['attended_at']) ? format_datetime((string)$p['attended_at']) : '',
+                $methodVi,
+            ];
+
+            if ($isBloodEvent) {
+                $bloodStatusVi = match ($p['blood_status'] ?? '') {
+                    'Completed' => 'Đã hiến máu',
+                    'Deferred' => 'Tạm hoãn y tế',
+                    'Arrived' => 'Đã đến điểm',
+                    'Scheduled' => 'Đã đặt lịch',
+                    'Cancelled' => 'Đã hủy',
+                    default => 'TNV hỗ trợ điều phối',
+                };
+                $row[] = (string)($p['time_slot'] ?? '');
+                $row[] = $bloodStatusVi;
+                $row[] = !empty($p['blood_appointment_id']) ? (string)($p['donation_volume_ml'] ?? '') : '';
+            }
+
+            $rows[] = $row;
+        }
+
+        // Ưu tiên xuất file Microsoft Excel (.xlsx) định dạng chuẩn (không lỗi #### ngày giờ & không lỗi 9.79E+08 số điện thoại)
+        if (class_exists(\ZipArchive::class) && strtolower((string)($_GET['format'] ?? 'xlsx')) !== 'csv') {
+            $excelService = new ExcelExportService();
+            $scopeText = $filter === 'attended' ? 'Chỉ tình nguyện viên đã điểm danh có mặt' : 'Toàn bộ hồ sơ đăng ký';
+            $xlsxBytes = $excelService->buildXlsx(
+                'DANH SÁCH TÌNH NGUYỆN VIÊN THAM GIA SỰ KIỆN',
+                [
+                    'Sự kiện: ' . $event['title'] . '  |  Đơn vị tổ chức: ' . ($event['organization_name'] ?? ''),
+                    'Thời gian sự kiện: ' . format_datetime($event['start_time']) . ' → ' . format_datetime($event['end_time']) . '  |  Địa điểm: ' . $event['location'],
+                    'Phạm vi xuất: ' . $scopeText . ' (' . count($rows) . ' hồ sơ)  |  Xuất lúc: ' . date('H:i - d/m/Y') . '  |  Nguồn: Góp Gió Volunteer',
+                ],
+                $columns,
+                $rows,
+                'Danh sach TNV'
+            );
+
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $baseFilename . '.xlsx"');
+            header('Content-Length: ' . strlen($xlsxBytes));
+            header('Cache-Control: max-age=0');
+            echo $xlsxBytes;
+            exit;
+        }
+
+        // Dự phòng CSV UTF-8 BOM (chống lỗi số điện thoại và ngày giờ khi mở bằng Excel)
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $baseFilename . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, array_column($columns, 'label'));
+        foreach ($rows as $row) {
+            // Thêm tab hoặc giữ nguyên chuỗi văn bản cho SĐT và Thời điểm điểm danh
+            if ($row[4] !== '') {
+                $row[4] = "\t" . $row[4];
+            }
+            if ($row[9] !== '') {
+                $row[9] = "\t" . $row[9];
+            }
+            fputcsv($out, $row);
+        }
         fclose($out);
         exit;
     }

@@ -51,7 +51,7 @@
                                      loading="lazy">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
                                     <span class="gg-badge badge-neutral"><?= e($ev['category_name']) ?></span>
-                                    <?= status_badge_Event($ev['status']) ?>
+                                    <?= status_badge_Event($ev['status'], $ev) ?>
                                 </div>
                                 <h3 class="h4 mb-2">
                                     <a href="/events/<?= (int)$ev['id'] ?>" class="text-dark text-decoration-none"><?= e($ev['title']) ?></a>
