@@ -32,7 +32,7 @@ Nhóm gồm **04 thành viên** làm việc theo quy trình **Feature Branch Wor
 | :---: | :--- | :--- | :--- | :--- |
 | **1** | **Cao Mạnh Duy** *(Nhóm trưởng)* | `Duy2025-1` | `duyduy7102005@gmail.com` | Core MVC OOP, PDO Database, Router, Bảo mật CSRF, AuditLog, Định tuyến, Điểm danh QR Camera, Chứng nhận PDF & Tích hợp Gió AI Chatbot |
 | **2** | **Nguyễn Quốc Hậu** | `NguyenQuocHau2531` | `nguyenquochauqk@gmail.com` | Thiết kế CSDL MySQL 20 bảng (3NF), Dữ liệu mẫu, BaseModel, Xác thực & Phân quyền RBAC 4 vai trò, Thông báo, Đánh giá sao & Trung tâm Quản trị Admin |
-| **3** | **Phan Thơm Mỹ** | `phanthommy26-cell` | `phanthommy26@gmail.com` | Model & Repository Sự kiện/Đơn vị tổ chức, Bộ lọc đa tiêu chí, Nghiệp vụ Đăng ký tham gia, Hàng chờ Waitlist tự động & Bộ kiểm thử tự động (Automated Tests) |
+| **3** | **Phan Nguyễn Thom My** | `phanthommy26-cell` | `phanthommy26@gmail.com` | Model & Repository Sự kiện/Đơn vị tổ chức, Bộ lọc đa tiêu chí, Nghiệp vụ Đăng ký tham gia, Hàng chờ Waitlist tự động & Bộ kiểm thử tự động (Automated Tests) |
 | **4** | **Đào Phát** | `Sakana0107-phat` | `phatdao0107@gmail.com` | Hệ thống Design System UI/UX, Layout dùng chung, Trang chủ, Chuyên trang Hiến máu, Bảng xếp hạng, Dashboard Đơn vị tổ chức & Dashboard Tình nguyện viên |
 
 ---
